@@ -28,3 +28,17 @@ re-renders — the card snaps back. Optimistic UI with rollback on error.
 
 - `.scratch/dashboard/issues/08-area-kanban-readonly.md`
 - `.scratch/dashboard/issues/01-work-set-status.md`
+
+## Comments
+
+**Implemented (2026-09-01).** `POST /api/task/{id}/status {status}`
+(`webui/server.py:set_status`) → `work set <ID> --status <Status>` via
+`webui/work.py:run_work` (a `python -m workctl.cli` subprocess). `done:` is
+stamped/stripped by `work set` itself. On success the endpoint rescans (the
+subprocess already area-scopes its own `work scan`) and returns the refreshed
+`area_detail` for the card's area. A non-zero exit whose stderr says "changed
+during the edit" (`WorkError.is_conflict`) → HTTP 409 `{"reload": true}`; the SPA
+shows a toast, refetches, and the optimistic move reverts. Other non-zero exits
+(e.g. a meeting action, which must be promoted first) → 400 with the CLI message.
+Bad status → 422. Tests: `tests/test_webui.py` issue-09 block, including the
+conflict path via a stubbed `run_work`.

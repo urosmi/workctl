@@ -385,6 +385,29 @@ def cmd_meeting_new(args) -> int:
     return 0
 
 
+def _dashboard_available() -> bool:
+    """True when the ``dashboard`` extra (FastAPI + uvicorn) is importable."""
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) is not None for m in ("fastapi", "uvicorn"))
+
+
+def cmd_dashboard(args) -> int:
+    if not _dashboard_available():
+        print(
+            "work dashboard needs the optional web dependencies.\n"
+            "  pip install 'workctl[dashboard]'",
+            file=sys.stderr,
+        )
+        return 1
+    vault = _resolve(args)
+    # The only place core reaches into webui, and only once the extra is present
+    # (ADR 0002: webui is never imported by core at module load).
+    from .webui.server import launch
+
+    return launch(vault, port=args.port, open_browser=not args.no_open)
+
+
 def cmd_lint(args) -> int:
     vault = _resolve(args)
     report = lintmod.lint(vault, fix=args.fix)
@@ -553,6 +576,11 @@ def build_parser() -> argparse.ArgumentParser:
     mn.add_argument("--area", metavar="NAME", help="the meeting's area (ADR 0001); blank ⇒ default area")
     mn.add_argument("--body", metavar="-", help="read the whole note body from stdin ('-')")
     mn.set_defaults(func=cmd_meeting_new)
+
+    sp = sub.add_parser("dashboard", help="serve the local web dashboard (needs workctl[dashboard])")
+    sp.add_argument("--port", type=int, help="force a port (default: first free from 8787)")
+    sp.add_argument("--no-open", action="store_true", help="do not open a browser")
+    sp.set_defaults(func=cmd_dashboard)
 
     sp = sub.add_parser("lint", help="validate task format; non-zero exit on error")
     sp.add_argument("--fix", action="store_true", help="canonicalise headings and mint missing IDs")

@@ -27,6 +27,34 @@ ADRs 0001–0002). The web layer ships separately.
   line by ID in the meeting note, moves it into the area's task file, and leaves
   a stub in the note.
 
+### M5 — the dashboard (web layer)
+
+The optional local board (`docs/dashboard-spec.md`, ADR 0002), issues 06–10. An
+additive layer: `src/workctl/webui/` is never imported by core, every write
+shells out to a `work` subprocess, and a bare `pip install workctl` has no web
+dependencies.
+
+- `pip install 'workctl[dashboard]'` adds FastAPI + uvicorn; `work dashboard`
+  then serves a board on `127.0.0.1` (first free port from 8787, `--port` to
+  force, `--no-open` to skip the browser). One foreground process, Ctrl-C stops
+  it — no daemon, no watcher.
+- **Overview** (`GET /api/overview`) — every registered area including zero-task
+  ones, with the four state counts, an overdue count, and a stale count.
+  **Refresh** / page load run `POST /api/scan` (a full `work scan`).
+- **Area kanban** (`GET /api/area/{name}`) — four ID-sorted columns; cards carry
+  due (red when overdue), person chips, tags, a `stale Nd` badge, and a `from:`
+  badge for un-promoted meeting actions (shown in Todo). A repo area with a
+  missing directory renders read-only.
+- **Drag** (`POST /api/task/{id}/status`) and **inline edit** of title / due /
+  people / tags (`PATCH /api/task/{id}`) go through `work set`. A concurrent
+  external edit makes `work` exit non-zero → the API returns 409 and the board
+  rescans and reverts the card.
+- React SPA under `src/workctl/webui/frontend/`; the built bundle is committed to
+  `src/workctl/webui/static/` and shipped in the wheel. CI stays `pytest` +
+  `ruff` on 3.11–3.13, no node. `make build-webui` rebuilds.
+- Not yet built (issues 11–15): add-task, meeting-action promotion, the meeting
+  notes editor, the read-only meetings view, the "since last visit" strip.
+
 ## [0.1.0] — 2026-08-31
 
 First public release. Milestones M0–M4.

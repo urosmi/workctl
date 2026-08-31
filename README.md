@@ -204,6 +204,7 @@ $ work lint                        # non-zero exit on a format error; --fix repa
 | `work person list` | Indexed people. |
 | `work meeting new <slug> [--date] [--person]... [--tag]... [--area] [--body -]` | Scaffold a meeting note. `--area` sets the meeting's area; `--body -` reads the whole note body from stdin. |
 | `work lint [--fix]` | Validate task format; non-zero exit on error. |
+| `work dashboard [--port N] [--no-open]` | Serve the local web dashboard (needs `workctl[dashboard]`). |
 
 ## Meetings and people
 
@@ -233,6 +234,32 @@ system works from a plain terminal with none of them:
 See [`integrations/README.md`](integrations/README.md) for install / verify /
 remove.
 
+## Dashboard (optional)
+
+```
+pip install 'workctl[dashboard]'
+work dashboard
+```
+
+A local web board — bound to `127.0.0.1` only, no auth, one foreground process,
+Ctrl-C to stop. It is an **additive layer** (ADR 0002): every write shells out to
+the `work` CLI, so the markdown stays authoritative and the vault is byte-for-byte
+a plain tree without it. Opening it runs a full `work scan`.
+
+- **Overview** — one card per registered area with the four state counts plus
+  overdue and stale counts; click through to the area.
+- **Area kanban** — four columns; drag a card between them (`work set --status`,
+  which stamps/strips `done:`); click a card for a detail panel with inline edit
+  of title, due, people, and tags (`work set`). Body and source path are
+  read-only — edit the body in your editor. A concurrent hand-edit makes the
+  write lose cleanly: a toast, a rescan, the card snaps back.
+- Un-promoted meeting actions show in Todo with a `from:` badge (promotion lands
+  in a later slice). A repo area whose directory is missing renders read-only.
+
+The React source is under `src/workctl/webui/frontend/`; the built bundle is
+committed to `src/workctl/webui/static/` and shipped in the wheel, so
+`pip install` and CI never need node. Rebuild with `make build-webui`.
+
 ## Privacy
 
 `people/` and `meetings/` describe real third parties and are the most sensitive
@@ -245,13 +272,16 @@ this repo is entirely fabricated. See [`docs/spec.md`](docs/spec.md) §15.
 
 ```
 uv venv && uv pip install -e ".[dev]"
-pytest -q          # 98 tests
+pytest -q          # 158 tests
 ruff check .
 ```
 
 Tests and CI run against `examples/vault/`, never a real vault. CI also runs
-`shellcheck` on the hook. See [`CHANGELOG.md`](CHANGELOG.md) for the milestone
-history.
+`shellcheck` on the hook. `[dev]` includes the dashboard deps so the web-layer
+tests (`tests/test_webui.py`) run too; CI stays Python-only (no node). To work on
+the SPA: `cd src/workctl/webui/frontend && npm install && npm run dev`, then
+`make build-webui` and commit the refreshed `static/` bundle. See
+[`CHANGELOG.md`](CHANGELOG.md) for the milestone history.
 
 ## License
 
