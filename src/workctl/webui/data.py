@@ -23,6 +23,10 @@ class UnknownArea(KeyError):
     """Raised for an area name that is not in ``config.toml``."""
 
 
+class UnknownMeeting(KeyError):
+    """Raised for a meeting slug with no ``meetings/<slug>.md`` file."""
+
+
 def _today() -> str:
     return date.today().isoformat()
 
@@ -168,6 +172,117 @@ def area_detail(vault: Path, name: str) -> dict:
         "read_only": _repo_missing(area),
         "columns": columns,
         "last_scan": last_scan,
+    }
+
+
+def areas_list(vault: Path) -> list[dict]:
+    """Registered areas for the meeting-editor dropdown and the add-task guard."""
+    vc = cfg.load_config(vault)
+    return [
+        {
+            "name": name,
+            "prefix": area.prefix,
+            "type": area.type,
+            "repo_missing": _repo_missing(area),
+        }
+        for name, area in sorted(vc.areas.items())
+    ]
+
+
+def people_search(vault: Path, q: str, limit: int = 10) -> list[dict]:
+    """Type-ahead over the people index: match slug, name, or any alias (issue 13)."""
+    needle = f"%{q.strip().lower()}%"
+    conn = idx.connect(vault)
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT p.id, p.name FROM people p "
+            "LEFT JOIN aliases a ON a.person_id = p.id "
+            "WHERE lower(p.id) LIKE ? OR lower(p.name) LIKE ? OR lower(a.alias) LIKE ? "
+            "ORDER BY p.id LIMIT ?",
+            (needle, needle, needle, limit),
+        ).fetchall()
+        return [{"slug": r["id"], "name": r["name"] or r["id"]} for r in rows]
+    finally:
+        conn.close()
+
+
+def _meeting_rel(slug: str) -> str:
+    return f"meetings/{slug}.md"
+
+
+def meetings_list(vault: Path) -> list[dict]:
+    """Every indexed meeting note, newest first, with its area for grouping (issue 14)."""
+    conn = idx.connect(vault)
+    try:
+        rows = conn.execute(
+            "SELECT path, date, title, area FROM meetings ORDER BY date DESC, path DESC"
+        ).fetchall()
+        people: dict[str, list[str]] = {}
+        for r in conn.execute("SELECT path, person_id FROM meeting_people ORDER BY person_id"):
+            people.setdefault(r["path"], []).append(r["person_id"])
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        slug = Path(r["path"]).stem
+        out.append(
+            {
+                "slug": slug,
+                "date": r["date"],
+                "title": r["title"],
+                "area": r["area"],
+                "people": people.get(r["path"], []),
+            }
+        )
+    return out
+
+
+def meeting_detail(vault: Path, slug: str) -> dict:
+    """The rendered note body plus its extracted actions with current status (issue 14)."""
+    rel = _meeting_rel(slug)
+    path = vault / rel
+    if not path.is_file():
+        raise UnknownMeeting(slug)
+
+    conn = idx.connect(vault)
+    try:
+        m = conn.execute(
+            "SELECT path, date, title, area FROM meetings WHERE path=?", (rel,)
+        ).fetchone()
+        ppl = [
+            r["person_id"]
+            for r in conn.execute(
+                "SELECT person_id FROM meeting_people WHERE path=? ORDER BY person_id", (rel,)
+            )
+        ]
+        rows = conn.execute(
+            "SELECT id, title, status, due, done FROM tasks "
+            "WHERE source_file=? AND deleted_at IS NULL",
+            (rel,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    today = _today()
+    actions = [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "status": r["status"],
+            "due": r["due"],
+            "overdue": bool(r["due"] and r["status"] != "Done" and r["due"] < today),
+            "done": r["done"],
+        }
+        for r in sorted(rows, key=lambda r: id_sort_key(r["id"]))
+    ]
+    return {
+        "slug": slug,
+        "date": m["date"] if m else None,
+        "title": m["title"] if m else slug,
+        "area": m["area"] if m else None,
+        "people": ppl,
+        "body": path.read_text(),
+        "actions": actions,
     }
 
 

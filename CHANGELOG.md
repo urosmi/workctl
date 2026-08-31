@@ -29,7 +29,7 @@ ADRs 0001–0002). The web layer ships separately.
 
 ### M5 — the dashboard (web layer)
 
-The optional local board (`docs/dashboard-spec.md`, ADR 0002), issues 06–10. An
+The optional local board (`docs/dashboard-spec.md`, ADR 0002), issues 06–15. An
 additive layer: `src/workctl/webui/` is never imported by core, every write
 shells out to a `work` subprocess, and a bare `pip install workctl` has no web
 dependencies.
@@ -49,11 +49,27 @@ dependencies.
   people / tags (`PATCH /api/task/{id}`) go through `work set`. A concurrent
   external edit makes `work` exit non-zero → the API returns 409 and the board
   rescans and reverts the card.
+- **`＋ Add task`** (`POST /api/task` → `work new`) drops a task into an area's
+  Todo column.
+- **Meeting-action promotion** (`POST /api/task/{id}/promote`) — the first drag
+  of a `from:` card runs `work move <id> <area>` (relocating the line into the
+  area file, leaving a stub in the note) then applies the drop with
+  `work set --status`. Disabled for an absent repo area.
+- **Meeting-notes editor** (`POST /api/meeting` → `work meeting new --body -`,
+  `GET`/`POST /api/people`, `POST /api/person` → `work person add`) — title →
+  slug (with `-2`/`-3` on collision), date, area dropdown, a people type-ahead
+  over name + aliases with inline person creation, and a markdown body. Drafts
+  mirror to `localStorage` and are offered on reopen.
+- **Read-only meetings view** (`GET /api/meetings`, `GET /api/meeting/{slug}`) —
+  existing notes grouped by area, each with its extracted actions and their
+  current status. No rewrite path (spec §9).
+- **"Since last visit" strip** (`GET /api/since`, `POST /api/since/ack`) — task
+  changes replayed from `events` since the dashboard's own cursor at
+  `.state/dashboard-seen.json`, fully independent of `work diff` / `work ack`.
+  Resets cleanly after `work rebuild`.
 - React SPA under `src/workctl/webui/frontend/`; the built bundle is committed to
   `src/workctl/webui/static/` and shipped in the wheel. CI stays `pytest` +
   `ruff` on 3.11–3.13, no node. `make build-webui` rebuilds.
-- Not yet built (issues 11–15): add-task, meeting-action promotion, the meeting
-  notes editor, the read-only meetings view, the "since last visit" strip.
 
 ## [0.1.0] — 2026-08-31
 

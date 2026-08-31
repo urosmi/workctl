@@ -29,3 +29,14 @@ noted in ADR 0001.
 
 - `.scratch/dashboard/issues/09-drag-status.md`
 - `.scratch/dashboard/issues/04-work-move-meeting-source.md`
+
+## Comments
+
+**Implemented (2026-09-01).** `POST /api/task/{id}/promote {status}`
+(`webui/server.py:promote_task`): rejects a non-meeting task with 409
+`{reload:true}` (board is stale), runs `work move <id> <area>` (area = the
+action's resolved area), then `work set --status <status>` when the drop is not
+Todo. Disabled/400 for an absent repo area. The SPA makes `from:` cards
+draggable and routes their first drop through `api.promote` instead of
+`api.setStatus`; the detail panel is read-only until promotion. Tests:
+`tests/test_webui.py` issue-12 block.

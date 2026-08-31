@@ -35,13 +35,18 @@ class WorkError(Exception):
         return "changed during the edit" in self.stderr
 
 
-def run_work(vault: Path, *args: str) -> str:
-    """Run ``work --vault <vault> <args...>`` and return stdout. Raise :class:`WorkError`."""
+def run_work(vault: Path, *args: str, stdin: str | None = None) -> str:
+    """Run ``work --vault <vault> <args...>`` and return stdout. Raise :class:`WorkError`.
+
+    ``stdin`` feeds the subprocess's standard input — the meeting editor pipes a
+    whole note body through ``work meeting new --body -`` (ADR 0002 decision 4).
+    """
     argv = ["--vault", str(vault), *args]
     proc = subprocess.run(
         [sys.executable, "-m", "workctl.cli", *argv],
         capture_output=True,
         text=True,
+        input=stdin,
     )
     if proc.returncode != 0:
         raise WorkError(list(args), proc.returncode, proc.stdout, proc.stderr)

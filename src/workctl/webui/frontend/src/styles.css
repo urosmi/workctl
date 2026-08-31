@@ -97,6 +97,65 @@ button.link {
 .panel hr { border: none; border-top: 1px solid var(--line); margin: 16px 0; }
 .ro-block pre { white-space: pre-wrap; background: #f2f2f0; padding: 8px; border-radius: 5px; }
 
+.btn-sm { padding: 3px 8px; font-size: 12px; }
+
+/* header actions */
+.header-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+/* add task */
+.add-task {
+  width: 100%; background: none; border: 1px dashed var(--line); border-radius: 6px;
+  padding: 6px; color: var(--muted); cursor: pointer; font: inherit;
+}
+.add-task:hover { border-color: var(--accent); color: var(--accent); }
+.add-task-form { display: flex; gap: 6px; }
+.add-task-form input { flex: 1; padding: 5px 7px; border: 1px solid var(--line); border-radius: 5px; font: inherit; }
+
+/* since last visit */
+.since-strip {
+  background: #eef2ff; border-bottom: 1px solid #c9d4f7; padding: 10px 20px; font-size: 13px;
+}
+.since-head { display: flex; align-items: center; gap: 4px; }
+.since-x { margin-left: auto; }
+.since-list { margin: 6px 0 0; padding-left: 18px; }
+.since-list li { margin: 2px 0; }
+
+/* meetings */
+.meeting-group { margin-bottom: 18px; }
+.meeting-area { text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.meeting-list, .meeting-actions { list-style: none; padding: 0; margin: 0; }
+.meeting-list li { padding: 4px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.meeting-people { display: flex; gap: 4px; }
+.meeting-detail .section { margin: 18px 0 6px; font-size: 13px; }
+.meeting-actions li { padding: 3px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pill { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #eee; color: var(--muted); }
+.pill-doing { background: #e5edff; color: var(--accent); }
+.pill-blocked { background: #fbe4e4; color: var(--overdue); }
+.pill-done { background: #e3f1e3; color: #357a35; }
+.note-body {
+  white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 12px; overflow-x: auto;
+}
+
+/* meeting editor */
+.panel-wide { width: 520px; }
+.panel select, .panel textarea {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; font: inherit;
+}
+.note-editor { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: vertical; }
+.people-picker { position: relative; }
+.people-picker .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.chip-rm { cursor: pointer; }
+.typeahead {
+  border: 1px solid var(--line); border-radius: 5px; background: var(--panel); margin-top: 2px; overflow: hidden;
+}
+.typeahead-row {
+  display: block; width: 100%; text-align: left; background: none; border: none;
+  padding: 6px 8px; cursor: pointer; font: inherit;
+}
+.typeahead-row:hover { background: #f0f3ff; }
+.typeahead-new { color: var(--accent); border-top: 1px solid var(--line); }
+
 /* toasts */
 .toast-host { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; }
 .toast { padding: 8px 12px; border-radius: 6px; color: #fff; font-size: 13px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }

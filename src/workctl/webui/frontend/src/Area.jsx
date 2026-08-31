@@ -54,10 +54,17 @@ export function Area({ name }) {
     const fromCol = findColumn(area, id);
     if (!fromCol || fromCol === toCol || readOnly) return;
 
+    const card = findCard(area, id);
     const snapshot = area;
     setArea(moveCard(area, id, fromCol, toCol)); // optimistic
-    settle(api.setStatus(id, toCol), { optimistic: { revert: () => setArea(snapshot) } });
+    // First drag of a meeting action promotes it (work move) then applies the
+    // drop (work set --status) — dashboard-spec.md §6.2, issue 12.
+    const call = card?.from_meeting ? api.promote(id, toCol) : api.setStatus(id, toCol);
+    settle(call, { optimistic: { revert: () => setArea(snapshot) } });
   };
+
+  const addTask = (title) =>
+    settle(api.addTask(name, title));
 
   const selectedCard = selected && findCard(area, selected);
 
@@ -83,7 +90,7 @@ export function Area({ name }) {
               <Card
                 key={card.id}
                 card={card}
-                draggable={!readOnly && !card.from_meeting}
+                draggable={!readOnly}
                 onDragStart={(e) => {
                   e.dataTransfer.setData("text/plain", card.id);
                   e.dataTransfer.effectAllowed = "move";
@@ -93,6 +100,7 @@ export function Area({ name }) {
                 onClick={() => setSelected(card.id)}
               />
             ))}
+            {col === "Todo" && !readOnly && <AddTask onAdd={addTask} />}
           </div>
         ))}
       </div>
@@ -100,12 +108,48 @@ export function Area({ name }) {
       {selectedCard && (
         <DetailPanel
           card={selectedCard}
-          readOnly={readOnly}
+          readOnly={readOnly || !!selectedCard.from_meeting}
+          hint={selectedCard.from_meeting ? "Drag this card to promote it before editing fields." : null}
           onClose={() => setSelected(null)}
           onSave={(patch, revert) => settle(api.patchTask(selectedCard.id, patch), { optimistic: { revert } })}
         />
       )}
     </div>
+  );
+}
+
+function AddTask({ onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onAdd(title.trim());
+    setTitle("");
+    setOpen(false);
+  };
+
+  if (!open)
+    return (
+      <button className="add-task" onClick={() => setOpen(true)}>
+        ＋ Add task
+      </button>
+    );
+
+  return (
+    <form className="add-task-form" onSubmit={submit}>
+      <input
+        autoFocus
+        value={title}
+        placeholder="task title…"
+        onChange={(e) => setTitle(e.target.value)}
+        onBlur={() => !title.trim() && setOpen(false)}
+      />
+      <button className="btn btn-sm" type="submit" disabled={!title.trim()}>
+        add
+      </button>
+    </form>
   );
 }
 
@@ -131,7 +175,7 @@ function Card({ card, ...handlers }) {
   );
 }
 
-function DetailPanel({ card, readOnly, onClose, onSave }) {
+function DetailPanel({ card, readOnly, hint, onClose, onSave }) {
   const [title, setTitle] = useState(card.title);
   const [due, setDue] = useState(card.due || "");
   const [people, setPeople] = useState(card.people.join(", "));
@@ -171,6 +215,8 @@ function DetailPanel({ card, readOnly, onClose, onSave }) {
           <h2>{card.id}</h2>
           <button className="link" onClick={onClose}>close</button>
         </div>
+
+        {hint && <div className="banner">{hint}</div>}
 
         <label>Title</label>
         <input value={title} disabled={readOnly} onChange={(e) => setTitle(e.target.value)} />

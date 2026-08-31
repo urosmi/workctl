@@ -32,7 +32,17 @@ async function request(method, path, body) {
 export const api = {
   overview: () => request("GET", "/api/overview"),
   scan: () => request("POST", "/api/scan"),
+  areas: () => request("GET", "/api/areas"),
   area: (name) => request("GET", `/api/area/${encodeURIComponent(name)}`),
   setStatus: (id, status) => request("POST", `/api/task/${encodeURIComponent(id)}/status`, { status }),
   patchTask: (id, patch) => request("PATCH", `/api/task/${encodeURIComponent(id)}`, patch),
+  addTask: (area, title) => request("POST", "/api/task", { area, title }),
+  promote: (id, status) => request("POST", `/api/task/${encodeURIComponent(id)}/promote`, { status }),
+  people: (q) => request("GET", `/api/people?q=${encodeURIComponent(q)}`),
+  createPerson: (slug, name) => request("POST", "/api/person", { slug, name }),
+  meetings: () => request("GET", "/api/meetings"),
+  meeting: (slug) => request("GET", `/api/meeting/${encodeURIComponent(slug)}`),
+  createMeeting: (payload) => request("POST", "/api/meeting", payload),
+  since: () => request("GET", "/api/since"),
+  ackSince: () => request("POST", "/api/since/ack"),
 };

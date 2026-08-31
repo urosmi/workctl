@@ -26,3 +26,13 @@ The dashboard has no meeting-rewrite path.
 
 - `.scratch/dashboard/issues/06-dashboard-skeleton.md`
 - `.scratch/dashboard/issues/03-meeting-area.md`
+
+## Comments
+
+**Implemented (2026-09-01).** `GET /api/meetings` (`data.meetings_list`) lists
+notes newest-first with date, slug (the file stem), area (absent `area:` →
+`default_area`), and people. `GET /api/meeting/{slug}` (`data.meeting_detail`)
+returns the raw note body plus its extracted actions (tasks whose `source_file`
+is the note) with current status/due. No write endpoint exists — `PATCH`/`PUT`
+return 405. `Meetings.jsx` groups the list by area and renders the detail
+read-only. Tests: `tests/test_webui.py` issue-14 block.

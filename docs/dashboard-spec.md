@@ -1,10 +1,9 @@
 # workctl dashboard — Design Spec (M5)
 
-Status: partially implemented. The core CLI layer (§10 step 1) and the first
-dashboard slices — skeleton, Overview, read-only kanban, drag-to-move, inline
-card edit (issues 06–10) — are built. Add-task, meeting-action promotion, the
-meeting editor, the meetings view, and the "since last visit" strip (issues
-11–15) are not yet. Depends on the meeting-area core change
+Status: implemented. The core CLI layer (§10 step 1) and all dashboard slices —
+skeleton, Overview, kanban, drag-to-move, inline edit, add-task, meeting-action
+promotion, the meeting editor, the read-only meetings view, and the "since last
+visit" strip (issues 06–15) — are built. Depends on the meeting-area core change
 (`docs/adr/0001-meetings-belong-to-an-area.md`), which has landed.
 
 Cross-references `docs/spec.md` (the core spec). Section numbers below are local

@@ -51,3 +51,15 @@ Existing meetings are out of scope here (slice 14).
 - `.scratch/dashboard/issues/06-dashboard-skeleton.md`
 - `.scratch/dashboard/issues/03-meeting-area.md`
 - `.scratch/dashboard/issues/05-meeting-new-body-stdin.md`
+
+## Comments
+
+**Implemented (2026-09-01).** `POST /api/meeting {title,date,area,people,body}`
+(`webui/server.py:new_meeting`) slugifies the title, appends `-2`/`-3` on a
+filename collision, then `work meeting new <slug> --date --area --person --body -`
+(body piped via `run_work(..., stdin=)`), then `work scan`. Blank area omits
+`--area` (scan resolves it to `default_area`). People type-ahead:
+`GET /api/people?q=` (`data.people_search`, matches slug/name/alias);
+`POST /api/person {slug,name}` → `work person add` + scan. `MeetingEditor.jsx`
+mirrors the draft to `localStorage` every 3s and offers recovery on reopen,
+cleared after a successful save. Tests: `tests/test_webui.py` issue-13 block.

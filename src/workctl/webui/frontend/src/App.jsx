@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Overview } from "./Overview.jsx";
 import { Area } from "./Area.jsx";
+import { Meetings, MeetingDetail } from "./Meetings.jsx";
+import { MeetingEditor } from "./MeetingEditor.jsx";
+import { SinceStrip } from "./SinceStrip.jsx";
 
 // --- tiny path router --------------------------------------------------------
 
@@ -41,6 +44,7 @@ function ToastHost({ toasts }) {
 export function App() {
   const path = useRoute();
   const [toasts, setToasts] = useState([]);
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const pushToast = useCallback((text, kind = "info") => {
     const id = Math.random().toString(36).slice(2);
@@ -49,6 +53,13 @@ export function App() {
   }, []);
 
   const areaMatch = path.match(/^\/area\/(.+)$/);
+  const meetingMatch = path.match(/^\/meetings\/(.+)$/);
+  const meetingsList = path === "/meetings";
+
+  let crumb = null;
+  if (areaMatch) crumb = decodeURIComponent(areaMatch[1]);
+  else if (meetingMatch) crumb = `meetings / ${decodeURIComponent(meetingMatch[1])}`;
+  else if (meetingsList) crumb = "meetings";
 
   return (
     <ToastCtx.Provider value={pushToast}>
@@ -56,15 +67,38 @@ export function App() {
         <button className="link" onClick={() => navigate("/")}>
           workctl
         </button>
-        {areaMatch && <span className="crumb">/ {decodeURIComponent(areaMatch[1])}</span>}
+        {crumb && <span className="crumb">/ {crumb}</span>}
+        <div className="header-actions">
+          <button className="link" onClick={() => navigate("/meetings")}>
+            Meetings
+          </button>
+          <button className="btn btn-sm" onClick={() => setEditorOpen(true)}>
+            ＋ Notes
+          </button>
+        </div>
       </header>
+      <SinceStrip />
       <main>
         {areaMatch ? (
           <Area name={decodeURIComponent(areaMatch[1])} />
+        ) : meetingMatch ? (
+          <MeetingDetail slug={decodeURIComponent(meetingMatch[1])} />
+        ) : meetingsList ? (
+          <Meetings />
         ) : (
           <Overview />
         )}
       </main>
+      {editorOpen && (
+        <MeetingEditor
+          onClose={() => setEditorOpen(false)}
+          onSaved={(slug) => {
+            setEditorOpen(false);
+            pushToast("meeting note saved", "info");
+            navigate(`/meetings/${encodeURIComponent(slug)}`);
+          }}
+        />
+      )}
       <ToastHost toasts={toasts} />
     </ToastCtx.Provider>
   );

@@ -18,9 +18,11 @@ Full design: [`docs/spec.md`](docs/spec.md).
 alias resolution, the optional harness glue, and packaging. 133 tests, `ruff`
 clean, CI on Python 3.11–3.13.
 
-**M5 in progress.** The dashboard's CLI layer has landed — `work set`, a meeting
-`area:` key, `work meeting new --area/--body`, and `work move` for meeting
-actions (`docs/dashboard-spec.md`, ADRs 0001–0002). The web layer is next.
+**M5 complete.** The optional `work dashboard` — overview, per-area kanban with
+drag-to-move and inline edit, add-task, meeting-action promotion, a meeting-notes
+editor, a read-only meetings view, and a "since last visit" strip — on top of the
+CLI layer (`work set`, a meeting `area:` key, `work meeting new --area/--body`,
+`work move` for meeting actions). See `docs/dashboard-spec.md`, ADRs 0001–0002.
 
 ## Install
 
@@ -253,8 +255,21 @@ a plain tree without it. Opening it runs a full `work scan`.
   of title, due, people, and tags (`work set`). Body and source path are
   read-only — edit the body in your editor. A concurrent hand-edit makes the
   write lose cleanly: a toast, a rescan, the card snaps back.
-- Un-promoted meeting actions show in Todo with a `from:` badge (promotion lands
-  in a later slice). A repo area whose directory is missing renders read-only.
+- **`＋ Add task`** in the Todo column (`work new`). A repo area whose directory
+  is missing renders read-only.
+- **Meeting actions** show in Todo with a `from:` badge; the first drag
+  **promotes** them — `work move` relocates the line into the area's task file
+  and leaves a stub in the meeting note, then the drop is applied.
+- **`＋ Notes`** — a meeting-notes editor: title (→ slug), date, area, a
+  people type-ahead over `people/` (with inline "create person" → `work person
+  add`), and a markdown body. Save composes the whole note through
+  `work meeting new --body -`. Drafts mirror to `localStorage`.
+- **Meetings** — a read-only view of existing notes grouped by area, each with
+  its extracted actions and their current status. Editing a past note stays a
+  job for your own editor.
+- **"Since last visit"** — a dismissable strip of task changes since you last
+  opened the dashboard, on its own cursor (`.state/dashboard-seen.json`),
+  independent of `work diff` / `work ack`.
 
 The React source is under `src/workctl/webui/frontend/`; the built bundle is
 committed to `src/workctl/webui/static/` and shipped in the wheel, so
