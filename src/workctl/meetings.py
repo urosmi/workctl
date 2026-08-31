@@ -28,6 +28,7 @@ class Meeting:
     path: str  # relative to the vault
     date: str | None
     title: str
+    area: str | None = None  # `area:` frontmatter, verbatim; absent ⇒ default_area (ADR 0001)
     people: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     actions: list[Task] = field(default_factory=list)
@@ -94,6 +95,7 @@ def parse_meeting(text: str, rel: str) -> Meeting:
         path=rel,
         date=date,
         title=fm.as_str("title") or _title_from_name(stem),
+        area=fm.as_str("area"),
         people=[p.lower() for p in fm.as_list("people")],
         tags=fm.as_list("tags"),
         actions=actions,

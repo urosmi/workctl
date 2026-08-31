@@ -96,6 +96,27 @@ def extract_task(path: Path, task_id: str) -> tuple[list[str], str, int]:
     return parsed.lines[start : start + span], target.status, start
 
 
+def extract_meeting_action(path: Path, task_id: str) -> tuple[list[str], str, int]:
+    """Like :func:`extract_task` but for an action line in a meeting note.
+
+    ``## Actions`` lines are not under a Todo/Doing/… heading, so
+    :func:`parse_tasks_file` skips them; the meeting parser is needed instead
+    (ADR 0001). Returns ``(raw_lines, status, start_index)``.
+    """
+    from .meetings import parse_meeting
+
+    if not path.is_file():
+        raise MutateError(f"{path} does not exist")
+    meeting = parse_meeting(path.read_text(), str(path))
+    target = next((a for a in meeting.actions if a.id == task_id), None)
+    if target is None:
+        raise MutateError(f"{task_id} is not an action in {path}")
+    start = target.line_no - 1
+    span = 1 + (len(target.body.split("\n")) if target.body is not None else 0)
+    assert meeting.parsed is not None
+    return meeting.parsed.lines[start : start + span], target.status, start
+
+
 def cut_tasks(path: Path, task_ids: list[str]) -> tuple[str, str, dict[str, list[str]]]:
     """Remove several tasks (line + body) at once. Returns (old, new, {id: raw_lines})."""
     original = path.read_text()
@@ -114,6 +135,41 @@ def cut_tasks(path: Path, task_ids: list[str]) -> tuple[str, str, dict[str, list
     for start, span in sorted(spans, reverse=True):
         del lines[start : start + span]
     return original, _join(lines, trailing), cut
+
+
+def rewrite_task(
+    path: Path, task_id: str, first_line: str, new_status: str | None = None
+) -> tuple[str, str]:
+    """Replace a task's ``- `` line with ``first_line`` (its body kept verbatim),
+    optionally relocating the whole block under ``## <new_status>``.
+
+    Returns ``(old, new)`` text for :func:`safe_rewrite`. Shared by ``work set``.
+    """
+    original = path.read_text()
+    parsed = parse_tasks_file(original, str(path))
+    target = next((t for t in parsed.tasks if t.id == task_id), None)
+    if target is None:
+        raise MutateError(f"{task_id} is not in {path}")
+
+    lines, trailing = _split(original)
+    start = target.line_no - 1
+    span = 1 + (len(target.body.split("\n")) if target.body is not None else 0)
+    block = [first_line, *lines[start + 1 : start + span]]
+
+    if new_status is None or new_status == target.status:
+        lines[start : start + span] = block
+        return original, _join(lines, trailing)
+
+    if new_status not in CANONICAL_STATUSES:
+        raise MutateError(f"unknown status {new_status!r}")
+    del lines[start : start + span]
+    hi, end = _block_bounds(lines, new_status)
+    ip = hi + 1
+    for k in range(hi + 1, end):
+        if lines[k].strip():
+            ip = k + 1
+    lines[ip:ip] = block
+    return original, _join(lines, trailing)
 
 
 def remove_lines(path: Path, start: int, count: int, stub: str | None = None) -> tuple[str, str]:

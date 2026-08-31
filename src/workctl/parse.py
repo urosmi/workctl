@@ -236,7 +236,35 @@ def format_task_line(task: Task) -> str:
         parts.append(f"->{task.note_path}")
     if task.area:
         parts.append(f"area:{task.area}")
+    parts += [f"{k}:{v}" for k, v in task.unknown]
     return " ".join(parts)
+
+
+_DONE_TOKEN = re.compile(r"^done:\d{4}-\d{2}-\d{2}$")
+
+
+def stamp_done(line: str, when: str | None) -> str:
+    """Add ``done:<when>`` to a task's ``- `` line, or strip it when ``when`` is None.
+
+    Smallest possible edit (spec §7 step 2 style): the ``done:`` token lands in
+    canonical position — right after ``ID`` / ``due:`` — and every other token
+    stays byte-for-byte where the author put it. Used by ``work set --status``
+    when only the status changes.
+    """
+    m = _TASK_RE.match(line)
+    if not m:
+        return line
+    title, picked = _parse_line_body(m.group(1))
+    kept = [(kind, raw) for kind, _, raw in picked if kind != "done"]
+    if when is not None:
+        at = 0
+        for i, (kind, _) in enumerate(kept):
+            if kind in ("id", "due"):
+                at = i + 1
+        kept.insert(at, ("done", f"done:{when}"))
+    head = f"- {title}".rstrip()
+    tail = " ".join(raw for _, raw in kept)
+    return f"{head} {tail}".rstrip() if tail else head
 
 
 def render_fields_line(task: Task) -> str:

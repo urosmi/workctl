@@ -74,11 +74,11 @@ def lint(vault: Path, fix: bool = False) -> LintReport:
                 (locs[0][0], ParseIssue("duplicate-id", locs[0][1], f"{task_id} appears at {where}", "warning"))
             )
 
-    _lint_frontmatter_files(vault, report)
+    _lint_frontmatter_files(vault, vc, report)
     return report
 
 
-def _lint_frontmatter_files(vault: Path, report: LintReport) -> None:
+def _lint_frontmatter_files(vault: Path, vc, report: LintReport) -> None:
     """Meeting and people notes: surface frontmatter and action-grammar issues (spec §8, §9)."""
     from .meetings import meetings_dir, parse_meeting
     from .people import load_people
@@ -90,8 +90,12 @@ def _lint_frontmatter_files(vault: Path, report: LintReport) -> None:
     if mdir.is_dir():
         for p in sorted(mdir.glob("*.md")):
             rel = _label(vault, p)
-            for i in parse_meeting(p.read_text(), rel).issues:
+            meeting = parse_meeting(p.read_text(), rel)
+            for i in meeting.issues:
                 report.issues.append((rel, i))
+            if meeting.area is not None and meeting.area not in vc.areas:
+                detail = f"area: {meeting.area!r} is not a registered area"
+                report.issues.append((rel, ParseIssue("unknown-meeting-area", 1, detail, "warning")))
 
 
 def _label(vault: Path, path: Path) -> str:

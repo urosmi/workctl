@@ -15,8 +15,12 @@ Full design: [`docs/spec.md`](docs/spec.md).
 ## Status
 
 **M0–M4 complete.** Indexing, the daily-driver commands, meetings + people +
-alias resolution, the optional harness glue, and packaging. 98 tests, `ruff`
+alias resolution, the optional harness glue, and packaging. 133 tests, `ruff`
 clean, CI on Python 3.11–3.13.
+
+**M5 in progress.** The dashboard's CLI layer has landed — `work set`, a meeting
+`area:` key, `work meeting new --area/--body`, and `work move` for meeting
+actions (`docs/dashboard-spec.md`, ADRs 0001–0002). The web layer is next.
 
 ## Install
 
@@ -163,6 +167,11 @@ recency rule); it prompts to disambiguate only on a TTY.
 ### Changing things
 
 ```
+$ work set GEN-3 --status Done    # move the line to Done, stamp done:<today>
+set GEN-3: Doing -> Done (general)
+$ work set GEN-2 --title "Book the offsite flight" --due 2026-10-01 --add-person tom-rivera
+set GEN-2: updated (general)
+
 $ work move GEN-2 hiring          # relocate a task, keep its ID, leave a stub
 moved GEN-2: general -> hiring (kept ID, now under Todo)
 
@@ -182,7 +191,8 @@ $ work lint                        # non-zero exit on a format error; --fix repa
 | `work new [area] "title" [--due] [--person]... [--tag]...` | Append a task and mint its ID. |
 | `work scan [--area X] [--dry-run]` | Reindex markdown; mint IDs; canonicalise aliases. |
 | `work rebuild` | Drop and reconstruct the index from files + `counters.toml`. |
-| `work move <ID> <area>` | Relocate a task to another area, keeping its ID, leaving a stub. |
+| `work set <ID> [--status] [--title] [--due\|--clear-due] [--add-person\|--rm-person]... [--add-tag\|--rm-tag]...` | In-place edit of a task line. `--status` moves it between headings (stamps/strips `done:`); a field edit re-emits the line in canonical order. |
+| `work move <ID> <area>` | Relocate a task to another area, keeping its ID, leaving a stub. Works on meeting actions too. |
 | `work board` | Regenerate the read-only `BOARD.md`. |
 | `work status` | Terminal summary across areas, plus Doing and Overdue. |
 | `work diff` / `work ack` | Show events since the last ack / set the baseline. |
@@ -192,7 +202,7 @@ $ work lint                        # non-zero exit on a format error; --fix repa
 | `work prep (--person X \| --meeting Y)` | Briefing for a person or a meeting. |
 | `work person add <slug> [--name] [--alias]... …` | Scaffold a `people/<slug>.md`. |
 | `work person list` | Indexed people. |
-| `work meeting new <slug> [--date] [--person]... [--tag]...` | Scaffold a meeting note. |
+| `work meeting new <slug> [--date] [--person]... [--tag]... [--area] [--body -]` | Scaffold a meeting note. `--area` sets the meeting's area; `--body -` reads the whole note body from stdin. |
 | `work lint [--fix]` | Validate task format; non-zero exit on error. |
 
 ## Meetings and people

@@ -15,7 +15,7 @@ from . import __version__, assist, changes, mutate, render, scaffold
 from . import config as cfg
 from . import index as idx
 from . import lint as lintmod
-from .parse import Task, format_task_line, parse_tasks_file
+from .parse import CANONICAL_STATUSES, Task, format_task_line, parse_tasks_file, stamp_done
 
 
 def _resolve(args) -> Path:
@@ -94,6 +94,104 @@ def cmd_rebuild(args) -> int:
     return 0
 
 
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def cmd_set(args) -> int:
+    vault = _resolve(args)
+    vc = cfg.load_config(vault)
+
+    field_flags = [
+        args.title is not None, args.due is not None, args.clear_due,
+        bool(args.add_person), bool(args.rm_person), bool(args.add_tag), bool(args.rm_tag),
+    ]
+    if not any(field_flags) and args.status is None:
+        print("error: work set needs --status or at least one field flag", file=sys.stderr)
+        return 2
+    if args.due is not None and not _DATE_RE.match(args.due):
+        print("error: --due wants YYYY-MM-DD", file=sys.stderr)
+        return 2
+
+    conn = idx.connect(vault)
+    try:
+        row = conn.execute(
+            "SELECT area, status, source_file FROM tasks WHERE id=? AND deleted_at IS NULL", (args.id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        print(f"error: {args.id} is not a known task (run `work scan`?)", file=sys.stderr)
+        return 2
+    if row["source_file"].startswith("meetings/"):
+        print(
+            f"error: {args.id} is a meeting action; promote it first with `work move {args.id} <area>`",
+            file=sys.stderr,
+        )
+        return 2
+    if row["area"] not in vc.areas:
+        print(f"error: area {row['area']!r} is no longer registered", file=sys.stderr)
+        return 2
+
+    area = vc.areas[row["area"]]
+    if area.type == "repo":
+        _repo_ready(area)
+    path = cfg.tasks_path(vault, area)
+
+    parsed = parse_tasks_file(path.read_text(), str(path))
+    task = next((t for t in parsed.tasks if t.id == args.id), None)
+    if task is None:
+        print(f"error: {args.id} is indexed but not in {path} (run `work scan`?)", file=sys.stderr)
+        return 2
+
+    new_status = args.status
+    entering_done = new_status == "Done" and task.status != "Done"
+    leaving_done = new_status is not None and new_status != "Done" and task.status == "Done"
+
+    if not any(field_flags) and new_status in (None, task.status):
+        print(f"{args.id} is already {task.status} — nothing to change")
+        return 0
+
+    if any(field_flags):
+        if args.title is not None:
+            task.title = args.title
+        if args.clear_due:
+            task.due = None
+        elif args.due is not None:
+            task.due = args.due
+        for p in args.add_person or []:
+            if p not in task.people:
+                task.people.append(p)
+        for p in args.rm_person or []:
+            if p in task.people:  # a no-op when absent, by design (ADR 0002)
+                task.people.remove(p)
+        for tg in args.add_tag or []:
+            if tg not in task.tags:
+                task.tags.append(tg)
+        for tg in args.rm_tag or []:
+            if tg in task.tags:  # likewise a no-op when absent
+                task.tags.remove(tg)
+        if entering_done and not task.done:
+            task.done = render._today()
+        if leaving_done:
+            task.done = None
+        first_line = format_task_line(task)
+    else:
+        raw = parsed.lines[task.line_no - 1]
+        first_line = stamp_done(raw, render._today()) if entering_done else (
+            stamp_done(raw, None) if leaving_done else raw
+        )
+
+    original, new_text = mutate.rewrite_task(path, args.id, first_line, new_status)
+    mutate.safe_rewrite(path, new_text, original)
+    idx.scan(vault, area=area.name)
+
+    if new_status and new_status != task.status:
+        print(f"set {args.id}: {task.status} -> {new_status} ({area.name})")
+    else:
+        print(f"set {args.id}: updated ({area.name})")
+    return 0
+
+
 def cmd_move(args) -> int:
     vault = _resolve(args)
     vc = cfg.load_config(vault)
@@ -105,7 +203,7 @@ def cmd_move(args) -> int:
     conn = idx.connect(vault)
     try:
         row = conn.execute(
-            "SELECT area, status FROM tasks WHERE id=? AND deleted_at IS NULL", (args.id,)
+            "SELECT area, status, source_file FROM tasks WHERE id=? AND deleted_at IS NULL", (args.id,)
         ).fetchone()
     finally:
         conn.close()
@@ -113,19 +211,27 @@ def cmd_move(args) -> int:
         print(f"error: {args.id} is not a known task (run `work scan`?)", file=sys.stderr)
         return 2
     src_area_name = row["area"]
-    if src_area_name == dest.name:
+    # A meeting action lives in its note, not an area file (ADR 0001). Promoting
+    # it into its own indexed area is the normal first step, so the "already
+    # there" guard only applies to tasks that already live in an area file.
+    from_meeting = row["source_file"].startswith("meetings/")
+    if not from_meeting and src_area_name == dest.name:
         print(f"error: {args.id} is already in {dest.name!r}", file=sys.stderr)
         return 2
     if src_area_name not in vc.areas:
         print(f"error: source area {src_area_name!r} is no longer registered", file=sys.stderr)
         return 2
 
-    src_path = cfg.tasks_path(vault, vc.areas[src_area_name])
     dst_path = cfg.tasks_path(vault, dest)
     if dest.type == "repo":
         _repo_ready(dest)
 
-    raw_lines, status, start = mutate.extract_task(src_path, args.id)
+    if from_meeting:
+        src_path = vault / row["source_file"]
+        raw_lines, status, start = mutate.extract_meeting_action(src_path, args.id)
+    else:
+        src_path = cfg.tasks_path(vault, vc.areas[src_area_name])
+        raw_lines, status, start = mutate.extract_task(src_path, args.id)
 
     dst_orig, dst_new = mutate.append_task(dst_path, dest.name, status, raw_lines)
     mutate.safe_rewrite(dst_path, dst_new, dst_orig)
@@ -135,8 +241,11 @@ def cmd_move(args) -> int:
     mutate.safe_rewrite(src_path, src_new, src_orig)
 
     idx.record_event(vault, args.id, "moved", src_area_name, dest.name, str(dst_path))
-    idx.scan(vault, area=dest.name)
-    idx.scan(vault, area=src_area_name)
+    if from_meeting:
+        idx.scan(vault)  # re-index the meeting note too — the action is now a stub
+    else:
+        idx.scan(vault, area=dest.name)
+        idx.scan(vault, area=src_area_name)
 
     print(f"moved {args.id}: {src_area_name} -> {dest.name} (kept ID, now under {status})")
     return 0
@@ -262,8 +371,15 @@ def cmd_person_list(args) -> int:
 
 def cmd_meeting_new(args) -> int:
     vault = _resolve(args)
+    body = None
+    if args.body is not None:
+        if args.body != "-":
+            print("error: --body only accepts '-' (read the note body from stdin)", file=sys.stderr)
+            return 2
+        body = sys.stdin.read()
     path = scaffold.meeting_new(
-        vault, args.slug, on=args.date, people=args.person or [], tags=args.tag or []
+        vault, args.slug, on=args.date, people=args.person or [], tags=args.tag or [],
+        area=args.area, body=body,
     )
     print(f"created {path.relative_to(vault)}")
     return 0
@@ -368,6 +484,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--before", metavar="YYYY-MM-DD", help="only tasks with an earlier done: date")
     sp.set_defaults(func=cmd_archive)
 
+    sp = sub.add_parser("set", help="in-place edit of a task line (status / fields)")
+    sp.add_argument("id", metavar="ID")
+    sp.add_argument("--status", choices=CANONICAL_STATUSES, help="move the line between headings")
+    sp.add_argument("--title", help="replace the title")
+    due = sp.add_mutually_exclusive_group()
+    due.add_argument("--due", metavar="YYYY-MM-DD")
+    due.add_argument("--clear-due", action="store_true", help="remove the due: field")
+    sp.add_argument("--add-person", action="append", metavar="SLUG", help="repeatable")
+    sp.add_argument("--rm-person", action="append", metavar="SLUG", help="repeatable")
+    sp.add_argument("--add-tag", action="append", metavar="TAG", help="repeatable")
+    sp.add_argument("--rm-tag", action="append", metavar="TAG", help="repeatable")
+    sp.set_defaults(func=cmd_set)
+
     sp = sub.add_parser("move", help="relocate a task to another area, leaving a stub")
     sp.add_argument("id", metavar="ID")
     sp.add_argument("area")
@@ -421,6 +550,8 @@ def build_parser() -> argparse.ArgumentParser:
     mn.add_argument("--date", metavar="YYYY-MM-DD")
     mn.add_argument("--person", action="append", metavar="SLUG", help="repeatable")
     mn.add_argument("--tag", action="append", metavar="TAG", help="repeatable")
+    mn.add_argument("--area", metavar="NAME", help="the meeting's area (ADR 0001); blank ⇒ default area")
+    mn.add_argument("--body", metavar="-", help="read the whole note body from stdin ('-')")
     mn.set_defaults(func=cmd_meeting_new)
 
     sp = sub.add_parser("lint", help="validate task format; non-zero exit on error")

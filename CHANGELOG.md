@@ -4,6 +4,29 @@ All notable changes to workctl. The format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### M5 — the dashboard (CLI layer)
+
+The terminal-usable half of the M5 dashboard work (`docs/dashboard-spec.md` §10,
+ADRs 0001–0002). The web layer ships separately.
+
+- `work set <ID>` — in-place edit of a task line: `--status` moves it between
+  headings (stamping `done:<today>` on entering `Done`, stripping it on leaving);
+  `--title`, `--due` / `--clear-due`, `--add-person` / `--rm-person`,
+  `--add-tag` / `--rm-tag` compose in one call. A field edit re-emits the line in
+  canonical order; `body`, `needs:`, `->note` are preserved verbatim. `--rm-*`
+  for a value the line lacks is a no-op. sha-guarded like the rest of the CLI.
+- Meeting notes gain a single optional `area:` frontmatter key (ADR 0001):
+  absent ⇒ `default_area`; an unregistered value is kept verbatim with a
+  `work lint` / `work scan` warning; bare `## Actions` lines mint IDs with that
+  area's prefix. New nullable `meetings.area` index column.
+- `work meeting new` gains `--area <name>` and `--body -` (read the whole note
+  body from stdin).
+- `work move <ID> <area>` now relocates meeting-sourced actions: it finds the
+  line by ID in the meeting note, moves it into the area's task file, and leaves
+  a stub in the note.
+
 ## [0.1.0] — 2026-08-31
 
 First public release. Milestones M0–M4.
