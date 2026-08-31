@@ -1,0 +1,16 @@
+# Fabricated example vault (spec §15). CI and the README run against this;
+# it contains no real people or projects.
+
+default_area = "general"
+
+[areas.general]
+type = "area"
+prefix = "GEN"
+
+[areas.hiring]
+type = "area"
+prefix = "HIR"
+
+[areas.api-gateway]
+type = "area"
+prefix = "API"

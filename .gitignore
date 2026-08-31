@@ -1,0 +1,11 @@
+.venv/
+.DS_Store
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# never commit a real vault's derived state or an example scan
+examples/vault/.state/
