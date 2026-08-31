@@ -1,8 +1,10 @@
 """workctl — a local-first personal-assistant substrate.
 
 Markdown files are authoritative; the SQLite index is derived and disposable.
-This package is milestone M0: config, area registry, parser, lint, index schema,
-scan with ID allocation and tombstones, and ``work status``.
+The ``work`` CLI keeps the two consistent: it scans ``areas/*/tasks.md``,
+``<repo>/.work/tasks.md`` and ``meetings/*.md``, mints stable IDs, resolves
+people aliases, and answers read queries (``status``, ``board``, ``stale``,
+``who``, ``prep``) straight from the index.
 """
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
