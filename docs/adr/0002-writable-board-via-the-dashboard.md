@@ -58,6 +58,9 @@ Build the writable board, constrained so the core invariants still hold.
    - **`work meeting new --body -`** — read the note body from stdin, so the
      dashboard's editor composes the whole note through the CLI rather than
      writing the file itself.
+   - **`work meeting rm <slug>`** — move a meeting note to `archive/meetings/`
+     (not a hard delete; `archive/` is not scanned) and rescan. Mirrors
+     `work archive` for tasks. The dashboard's 🗑 on the meetings list calls it.
    - The `work move` meeting-source fix from ADR 0001.
 
 5. **Line normalization is accepted.** `work new` and `work move` today make the

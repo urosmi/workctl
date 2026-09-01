@@ -33,3 +33,14 @@ session-end hook already performs.
 ## Blocked by
 
 - `.scratch/dashboard/issues/06-dashboard-skeleton.md`
+
+## Comments
+
+**Implemented (2026-09-01).** `GET /api/overview` (`webui/data.py:overview`) lists
+every registered area from `config.toml` including zero-task ones, each with the
+four state counts (Done post-archive — archived rows are tombstoned), an overdue
+count (non-Done, `due` in the past), and a stale count (reuses
+`assist._entered_status_at` / `_days_since`, Doing+Blocked idle > 14d). `POST
+/api/scan` shells out to `work scan` (all areas) and returns the fresh overview;
+the SPA calls it on page load and from the header **Refresh** button. Overview
+cards route to `/area/<name>`. Tests: `tests/test_webui.py` issue-07 block.

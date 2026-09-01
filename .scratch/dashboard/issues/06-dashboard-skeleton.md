@@ -40,3 +40,16 @@ The served page can be a trivial placeholder in this slice.
 ## Blocked by
 
 None - can start immediately.
+
+## Comments
+
+**Implemented (2026-09-01).** `src/workctl/webui/` package (core never imports it —
+`tests/test_webui.py::test_core_never_imports_webui_at_module_level`). `dashboard`
+extra in `pyproject.toml` pulls `fastapi` + `uvicorn`; `work dashboard`
+(`cli.py:cmd_dashboard`) prints the install hint when the extra is absent and
+otherwise lazy-imports `webui.server`. `server._free_port` starts at 8787 and
+climbs; `--port` forces, `--no-open` skips the browser; single foreground
+`uvicorn.run` bound to `127.0.0.1`. React SPA under `webui/frontend/` (Vite);
+`make build-webui` emits the bundle committed to `webui/static/` and shipped in
+the wheel (`[tool.hatch.build.targets.wheel] exclude` drops `frontend/`). CI
+unchanged — `pytest` + `ruff`, no node. Tests in `tests/test_webui.py`.

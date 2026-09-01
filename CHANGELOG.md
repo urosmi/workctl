@@ -23,9 +23,62 @@ ADRs 0001–0002). The web layer ships separately.
   area's prefix. New nullable `meetings.area` index column.
 - `work meeting new` gains `--area <name>` and `--body -` (read the whole note
   body from stdin).
+- `work meeting rm <slug>` — move a meeting note to `archive/meetings/` (not
+  scanned, kept for the record, à la `work archive`) and rescan, so the note and
+  its un-promoted action lines leave the index. Not a hard delete.
 - `work move <ID> <area>` now relocates meeting-sourced actions: it finds the
   line by ID in the meeting note, moves it into the area's task file, and leaves
   a stub in the note.
+
+### M5 — the dashboard (web layer)
+
+The optional local board (`docs/dashboard-spec.md`, ADR 0002), issues 06–15. An
+additive layer: `src/workctl/webui/` is never imported by core, every write
+shells out to a `work` subprocess, and a bare `pip install workctl` has no web
+dependencies.
+
+- `pip install 'workctl[dashboard]'` adds FastAPI + uvicorn; `work dashboard`
+  then serves a board on `127.0.0.1` (first free port from 8787, `--port` to
+  force, `--no-open` to skip the browser). One foreground process, Ctrl-C stops
+  it — no daemon, no watcher.
+- **Overview** (`GET /api/overview`) — every registered area including zero-task
+  ones, with the four state counts, an overdue count, and a stale count.
+  **Refresh** / page load run `POST /api/scan` (a full `work scan`). The tile
+  grid is centred and capped at four columns.
+- **Area kanban** (`GET /api/area/{name}`) — four ID-sorted columns; cards carry
+  due (red when overdue), person chips, tags, a `stale Nd` badge, and a `from:`
+  badge for un-promoted meeting actions (shown in Todo). A repo area with a
+  missing directory renders read-only. A "← Overview" link returns to the tile
+  grid.
+- **Drag** (`POST /api/task/{id}/status`) and **inline edit** of title / due /
+  people / tags (`PATCH /api/task/{id}`) go through `work set`. A concurrent
+  external edit makes `work` exit non-zero → the API returns 409 and the board
+  rescans and reverts the card.
+- **`＋ Add task`** (`POST /api/task` → `work new`) drops a task into an area's
+  Todo column.
+- **Meeting-action promotion** (`POST /api/task/{id}/promote`) — the first drag
+  of a `from:` card runs `work move <id> <area>` (relocating the line into the
+  area file, leaving a stub in the note) then applies the drop with
+  `work set --status`. Disabled for an absent repo area.
+- **Meeting-notes editor** (`POST /api/meeting` → `work meeting new --body -`,
+  `GET`/`POST /api/people`, `POST /api/person` → `work person add`) — title →
+  slug (with `-2`/`-3` on collision), date, area dropdown, a people type-ahead
+  over name + aliases with inline person creation, and a markdown body. Drafts
+  mirror to `localStorage` ~0.4s after each edit and are flushed synchronously on
+  close / tab-unload (a "draft saved locally" hint confirms it); a meaningful
+  draft is offered for recovery on reopen and cleared on a successful save.
+- **Read-only meetings view** (`GET /api/meetings`, `GET /api/meeting/{slug}`) —
+  existing notes grouped by area, each with its extracted actions and their
+  current status. No rewrite path (spec §9); a 🗑 per row
+  (`DELETE /api/meeting/{slug}` → `work meeting rm`, `confirm()`-guarded) moves
+  the note to `archive/meetings/` and refreshes the list.
+- **"Since last visit" strip** (`GET /api/since`, `POST /api/since/ack`) — task
+  changes replayed from `events` since the dashboard's own cursor at
+  `.state/dashboard-seen.json`, fully independent of `work diff` / `work ack`.
+  Resets cleanly after `work rebuild`.
+- React SPA under `src/workctl/webui/frontend/`; the built bundle is committed to
+  `src/workctl/webui/static/` and shipped in the wheel. CI stays `pytest` +
+  `ruff` on 3.11–3.13, no node. `make build-webui` rebuilds.
 
 ## [0.1.0] — 2026-08-31
 

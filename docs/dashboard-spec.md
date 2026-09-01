@@ -1,7 +1,10 @@
 # workctl dashboard — Design Spec (M5)
 
-Status: draft, pre-implementation. Depends on the meeting-area core change
-(`docs/adr/0001-meetings-belong-to-an-area.md`) landing first.
+Status: implemented. The core CLI layer (§10 step 1) and all dashboard slices —
+skeleton, Overview, kanban, drag-to-move, inline edit, add-task, meeting-action
+promotion, the meeting editor, the read-only meetings view, and the "since last
+visit" strip (issues 06–15) — are built. Depends on the meeting-area core change
+(`docs/adr/0001-meetings-belong-to-an-area.md`), which has landed.
 
 Cross-references `docs/spec.md` (the core spec). Section numbers below are local
 to this file; `core spec §N` points at the other document.
@@ -175,12 +178,22 @@ meeting's area prefix.
 (body on stdin), then `work scan`.
 
 **Draft safety**: while the editor is open its contents are mirrored to
-`localStorage` every few seconds and offered for recovery on reopen; cleared on
-a successful save.
+`localStorage` ~0.4s after each edit, and flushed synchronously when the drawer
+closes or the tab unloads — so clicking the backdrop by accident costs nothing.
+A "draft saved locally" hint confirms it. On reopen a meaningful draft (title,
+body beyond the seed, or an attendee) is offered for recovery. Cleared on a
+successful save.
 
 **Existing meetings** are **read-only** in the dashboard — a rendered view of
 the note plus its extracted actions with current status. Editing a past note is
 done in your editor; the dashboard has no meeting-rewrite path (§9).
+
+The one write on a past note is **deletion**: a 🗑 on each row in the meetings
+list `DELETE /api/meeting/{slug}` → `work meeting rm <slug>`, which **moves** the
+file to `archive/meetings/` (not scanned, kept for the record — same idea as
+`work archive` for tasks) and rescans, so the note and any un-promoted action
+lines leave the index. A browser `confirm()` guards the click. Not a hard delete:
+the markdown is still on disk under `archive/`.
 
 ### 6.4 "Since last visit" strip
 

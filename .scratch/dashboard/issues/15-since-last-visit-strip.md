@@ -33,3 +33,14 @@ crash on a missing / empty `events` table.
 ## Blocked by
 
 - `.scratch/dashboard/issues/07-overview-screen.md`
+
+## Comments
+
+**Implemented (2026-09-01).** New `webui/since.py`: its own cursor at
+`.state/dashboard-seen.json`, replaying `events` exactly like `work diff` but
+filtered by that cursor. `GET /api/since` returns changes grouped by task;
+`POST /api/since/ack` advances only the dashboard cursor (never touches
+`.state/ack.json`). Missing/empty `events` table → `{cursor:null,count:0,
+changes:[]}`, no crash (survives `work rebuild`). `SinceStrip.jsx` fetches on
+load, advances the cursor, and is dismissable for the session. Tests:
+`tests/test_webui.py` issue-15 block.

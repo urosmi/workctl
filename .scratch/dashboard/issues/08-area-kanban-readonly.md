@@ -32,3 +32,15 @@ read-only banner and no interactive affordances.
 ## Blocked by
 
 - `.scratch/dashboard/issues/07-overview-screen.md`
+
+## Comments
+
+**Implemented (2026-09-01).** `GET /api/area/{name}` (`webui/data.py:area_detail`)
+returns the four columns, ID-sorted within each via `render.id_sort_key`. Card
+payload: id, title, status, area, due, `overdue` bool, people, tags, `stale`
+(age in days or null), `from_meeting` (slug or null), plus `body`, `note_path`,
+`source_file` for the detail panel. Un-promoted meeting actions (source_file
+under `meetings/`) are forced into the Todo column with the `from:` badge. A
+repo area whose directory is absent comes back `repo_missing: true` /
+`read_only: true`; the SPA renders the banner and disables drag + the panel's
+edit controls. Unknown area → 404. Tests: `tests/test_webui.py` issue-08 block.

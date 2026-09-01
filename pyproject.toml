@@ -38,13 +38,25 @@ Documentation = "https://github.com/urosmi/workctl/blob/main/docs/spec.md"
 work = "workctl.cli:main"
 
 [project.optional-dependencies]
+# The dashboard (docs/dashboard-spec.md, ADR 0002). A bare `pip install workctl`
+# has no web dependencies; the dashboard subcommand only registers with this.
+dashboard = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
 dev = [
     "pytest>=8.0",
     "ruff>=0.6",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "httpx>=0.27",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/workctl"]
+# The React source lives inside the package per the spec, but only the built
+# bundle (src/workctl/webui/static/) ships in the wheel.
+exclude = ["src/workctl/webui/frontend"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

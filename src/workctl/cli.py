@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, assist, changes, mutate, render, scaffold
+from . import __version__, assist, changes, meetings, mutate, render, scaffold
 from . import config as cfg
 from . import index as idx
 from . import lint as lintmod
@@ -385,6 +385,62 @@ def cmd_meeting_new(args) -> int:
     return 0
 
 
+def cmd_meeting_rm(args) -> int:
+    vault = _resolve(args)
+    stem = args.slug.removesuffix(".md").removeprefix("meetings/")
+    src = meetings.meetings_dir(vault) / f"{stem}.md"
+    if not src.is_file():
+        print(f"error: no meeting note {stem!r}", file=sys.stderr)
+        return 2
+
+    original = src.read_text()
+    n_actions = len(meetings.parse_meeting(original, f"meetings/{stem}.md").actions)
+
+    # Not a hard delete: the note moves to archive/meetings/ (not scanned, kept
+    # for the record), mirroring `work archive` for tasks. The index drops the
+    # meeting + its action rows on the scan below.
+    dest_dir = vault / "archive" / "meetings"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"{stem}.md"
+    n = 2
+    while dest.exists():
+        dest = dest_dir / f"{stem}-{n}.md"
+        n += 1
+
+    if src.read_text() != original:
+        print(f"error: {src} changed during the edit; re-run the command", file=sys.stderr)
+        return 1
+    src.replace(dest)
+
+    idx.scan(vault)
+    tail = f" ({n_actions} action line(s) went with it)" if n_actions else ""
+    print(f"archived meetings/{stem}.md -> {dest.relative_to(vault)}{tail}")
+    return 0
+
+
+def _dashboard_available() -> bool:
+    """True when the ``dashboard`` extra (FastAPI + uvicorn) is importable."""
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) is not None for m in ("fastapi", "uvicorn"))
+
+
+def cmd_dashboard(args) -> int:
+    if not _dashboard_available():
+        print(
+            "work dashboard needs the optional web dependencies.\n"
+            "  pip install 'workctl[dashboard]'",
+            file=sys.stderr,
+        )
+        return 1
+    vault = _resolve(args)
+    # The only place core reaches into webui, and only once the extra is present
+    # (ADR 0002: webui is never imported by core at module load).
+    from .webui.server import launch
+
+    return launch(vault, port=args.port, open_browser=not args.no_open)
+
+
 def cmd_lint(args) -> int:
     vault = _resolve(args)
     report = lintmod.lint(vault, fix=args.fix)
@@ -553,6 +609,14 @@ def build_parser() -> argparse.ArgumentParser:
     mn.add_argument("--area", metavar="NAME", help="the meeting's area (ADR 0001); blank ⇒ default area")
     mn.add_argument("--body", metavar="-", help="read the whole note body from stdin ('-')")
     mn.set_defaults(func=cmd_meeting_new)
+    mr = msub.add_parser("rm", help="remove a meeting note (moves the file to archive/meetings/)")
+    mr.add_argument("slug", help="the note's dated stem, e.g. 2026-09-01-standup")
+    mr.set_defaults(func=cmd_meeting_rm)
+
+    sp = sub.add_parser("dashboard", help="serve the local web dashboard (needs workctl[dashboard])")
+    sp.add_argument("--port", type=int, help="force a port (default: first free from 8787)")
+    sp.add_argument("--no-open", action="store_true", help="do not open a browser")
+    sp.set_defaults(func=cmd_dashboard)
 
     sp = sub.add_parser("lint", help="validate task format; non-zero exit on error")
     sp.add_argument("--fix", action="store_true", help="canonicalise headings and mint missing IDs")
