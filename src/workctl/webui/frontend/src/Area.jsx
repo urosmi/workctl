@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api, ApiConflict } from "./api.js";
-import { useToast } from "./App.jsx";
+import { navigate, useToast } from "./App.jsx";
 
 const COLUMNS = ["Todo", "Doing", "Blocked", "Done"];
 
@@ -41,8 +41,26 @@ export function Area({ name }) {
     [load, toast],
   );
 
-  if (error) return <div className="pad error">{error}</div>;
-  if (!area) return <div className="pad">loading…</div>;
+  const backBtn = (
+    <button className="link back-link" onClick={() => navigate("/")}>
+      ← Overview
+    </button>
+  );
+
+  if (error)
+    return (
+      <div className="pad">
+        {backBtn}
+        <div className="error">{error}</div>
+      </div>
+    );
+  if (!area)
+    return (
+      <div className="pad">
+        {backBtn}
+        <div>loading…</div>
+      </div>
+    );
 
   const readOnly = area.read_only;
 
@@ -70,6 +88,7 @@ export function Area({ name }) {
 
   return (
     <div className="pad area-view">
+      {backBtn}
       {readOnly && (
         <div className="banner">
           This area&apos;s repo directory is missing — read-only. Restore the repo, then Refresh.

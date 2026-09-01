@@ -421,10 +421,24 @@ def test_meeting_detail_unknown_is_404(client):
     assert client.get("/api/meeting/no-such-note").status_code == 404
 
 
-def test_meetings_view_has_no_write_path(client):
-    # The dashboard has no meeting-rewrite path (spec §9).
+def test_meetings_view_has_no_rewrite_path(client):
+    # Existing notes can be deleted but never rewritten in place (spec §9).
     assert client.patch("/api/meeting/2026-08-29-acme-sync", json={}).status_code in (404, 405)
     assert client.put("/api/meeting/2026-08-29-acme-sync", json={}).status_code in (404, 405)
+
+
+def test_delete_meeting_archives_the_note_and_refreshes_the_list(client, vault):
+    r = client.delete("/api/meeting/2026-08-29-acme-sync")
+    assert r.status_code == 200
+    assert r.json()["meetings"] == []
+    assert not (vault / "meetings" / "2026-08-29-acme-sync.md").exists()
+    assert (vault / "archive" / "meetings" / "2026-08-29-acme-sync.md").is_file()
+    # The index followed: the read view now 404s.
+    assert client.get("/api/meeting/2026-08-29-acme-sync").status_code == 404
+
+
+def test_delete_meeting_unknown_is_404(client):
+    assert client.delete("/api/meeting/no-such-note").status_code == 404
 
 
 # --- issue 15: "since last visit" strip ------------------------------

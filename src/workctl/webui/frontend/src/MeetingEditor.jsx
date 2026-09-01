@@ -9,12 +9,34 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
+// A draft is worth keeping once it has a title, some body beyond the seed, or an
+// attendee — anything less is not worth a recovery prompt.
+function meaningful(d) {
+  return !!(
+    d &&
+    ((d.title && d.title.trim()) ||
+      (d.body && d.body !== SEED && d.body.trim()) ||
+      (d.people || []).length)
+  );
+}
+
 function readDraft() {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
+  }
+}
+
+// Persist (or drop) the draft. Kept tiny and synchronous so it is safe to call
+// from an unmount cleanup or a `beforeunload` handler.
+function writeDraft(snapshot) {
+  try {
+    if (meaningful(snapshot)) localStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* private mode / quota — the draft is a convenience, not load-bearing */
   }
 }
 
@@ -30,29 +52,53 @@ export function MeetingEditor({ onClose, onSaved }) {
   const [areas, setAreas] = useState([]);
   const [saving, setSaving] = useState(false);
   const [recovered, setRecovered] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const draftRef = useRef(null);
+
+  // Latest form state, readable from cleanup / event handlers without re-binding.
+  const snapshot = { title, date, area, people, body };
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  // Once the note is committed to a file we must not let a trailing flush
+  // resurrect the (now cleared) draft.
+  const savedRef = useRef(false);
+  // While the recovery banner is still up the user hasn't decided — don't let an
+  // empty fresh form overwrite the draft they might still want back.
+  const recoveredRef = useRef(false);
+  recoveredRef.current = recovered;
 
   useEffect(() => {
     api.areas().then((r) => setAreas(r.areas)).catch(() => setAreas([]));
     const d = readDraft();
-    if (d && (d.title || (d.body && d.body !== SEED) || (d.people || []).length)) {
+    if (meaningful(d)) {
       draftRef.current = d;
       setRecovered(true);
     }
   }, []);
 
-  // Mirror to localStorage every few seconds while the editor is open.
+  // Mirror to localStorage ~0.4s after the last edit — short enough that a stray
+  // click on the backdrop can't cost more than a keystroke or two.
   useEffect(() => {
-    const snapshot = { title, date, area, people, body };
-    const t = setInterval(() => {
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(snapshot));
-      } catch {
-        /* private mode / quota — the draft is a convenience, not load-bearing */
-      }
-    }, 3000);
-    return () => clearInterval(t);
-  }, [title, date, area, people, body]);
+    if (savedRef.current || recovered) return;
+    const t = setTimeout(() => {
+      writeDraft(snapshotRef.current);
+      setDraftSaved(meaningful(snapshotRef.current));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [title, date, area, people, body, recovered]);
+
+  // Flush synchronously when the editor closes (unmount) or the tab goes away,
+  // so nothing is lost between the debounce firing and the drawer disappearing.
+  useEffect(() => {
+    const flush = () => {
+      if (!savedRef.current && !recoveredRef.current) writeDraft(snapshotRef.current);
+    };
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      flush();
+    };
+  }, []);
 
   const clearDraft = () => {
     try {
@@ -86,6 +132,7 @@ export function MeetingEditor({ onClose, onSaved }) {
         people: people.map((p) => p.slug),
         body,
       });
+      savedRef.current = true;
       clearDraft();
       onSaved(res.slug);
     } catch (e) {
@@ -99,14 +146,17 @@ export function MeetingEditor({ onClose, onSaved }) {
       <aside className="panel panel-wide" onClick={(e) => e.stopPropagation()}>
         <div className="row-between">
           <h2>New meeting note</h2>
-          <button className="link" onClick={onClose}>close</button>
+          <div className="row">
+            {draftSaved && <span className="muted draft-hint">draft saved locally</span>}
+            <button className="link" onClick={onClose}>close</button>
+          </div>
         </div>
 
         {recovered && (
           <div className="banner">
             An unsaved draft was found.{" "}
             <button className="link" onClick={recover}>recover it</button> ·{" "}
-            <button className="link" onClick={() => { clearDraft(); setRecovered(false); }}>discard</button>
+            <button className="link" onClick={() => { clearDraft(); setRecovered(false); setDraftSaved(false); }}>discard</button>
           </div>
         )}
 

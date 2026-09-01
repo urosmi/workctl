@@ -277,6 +277,16 @@ def create_app(vault: Path) -> FastAPI:
         except data.UnknownMeeting as e:
             raise HTTPException(status_code=404, detail=f"no meeting {slug!r}") from e
 
+    @app.delete("/api/meeting/{slug}")
+    def delete_meeting(slug: str) -> dict:
+        try:
+            data.meeting_detail(vault, slug)
+        except data.UnknownMeeting as e:
+            raise HTTPException(status_code=404, detail=f"no meeting {slug!r}") from e
+        # `work meeting rm` moves the note to archive/meetings/ and rescans.
+        _run_mutation(vault, "meeting", "rm", slug)
+        return {"meetings": data.meetings_list(vault)}
+
     # --- issue 15: "since last visit" strip ------------------------------
 
     @app.get("/api/since")

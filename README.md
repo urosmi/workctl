@@ -20,9 +20,10 @@ clean, CI on Python 3.11–3.13.
 
 **M5 complete.** The optional `work dashboard` — overview, per-area kanban with
 drag-to-move and inline edit, add-task, meeting-action promotion, a meeting-notes
-editor, a read-only meetings view, and a "since last visit" strip — on top of the
-CLI layer (`work set`, a meeting `area:` key, `work meeting new --area/--body`,
-`work move` for meeting actions). See `docs/dashboard-spec.md`, ADRs 0001–0002.
+editor, a read-only meetings view with delete, and a "since last visit" strip —
+on top of the CLI layer (`work set`, a meeting `area:` key, `work meeting
+new --area/--body`, `work meeting rm`, `work move` for meeting actions). See
+`docs/dashboard-spec.md`, ADRs 0001–0002.
 
 ## Install
 
@@ -205,6 +206,7 @@ $ work lint                        # non-zero exit on a format error; --fix repa
 | `work person add <slug> [--name] [--alias]... …` | Scaffold a `people/<slug>.md`. |
 | `work person list` | Indexed people. |
 | `work meeting new <slug> [--date] [--person]... [--tag]... [--area] [--body -]` | Scaffold a meeting note. `--area` sets the meeting's area; `--body -` reads the whole note body from stdin. |
+| `work meeting rm <slug>` | Move a meeting note to `archive/meetings/` (not scanned) and rescan. Not a hard delete. |
 | `work lint [--fix]` | Validate task format; non-zero exit on error. |
 | `work dashboard [--port N] [--no-open]` | Serve the local web dashboard (needs `workctl[dashboard]`). |
 
@@ -266,7 +268,8 @@ a plain tree without it. Opening it runs a full `work scan`.
   `work meeting new --body -`. Drafts mirror to `localStorage`.
 - **Meetings** — a read-only view of existing notes grouped by area, each with
   its extracted actions and their current status. Editing a past note stays a
-  job for your own editor.
+  job for your own editor; a 🗑 per row deletes one (`work meeting rm` — the file
+  moves to `archive/meetings/`).
 - **"Since last visit"** — a dismissable strip of task changes since you last
   opened the dashboard, on its own cursor (`.state/dashboard-seen.json`),
   independent of `work diff` / `work ack`.

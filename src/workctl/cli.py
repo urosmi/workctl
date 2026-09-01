@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, assist, changes, mutate, render, scaffold
+from . import __version__, assist, changes, meetings, mutate, render, scaffold
 from . import config as cfg
 from . import index as idx
 from . import lint as lintmod
@@ -385,6 +385,39 @@ def cmd_meeting_new(args) -> int:
     return 0
 
 
+def cmd_meeting_rm(args) -> int:
+    vault = _resolve(args)
+    stem = args.slug.removesuffix(".md").removeprefix("meetings/")
+    src = meetings.meetings_dir(vault) / f"{stem}.md"
+    if not src.is_file():
+        print(f"error: no meeting note {stem!r}", file=sys.stderr)
+        return 2
+
+    original = src.read_text()
+    n_actions = len(meetings.parse_meeting(original, f"meetings/{stem}.md").actions)
+
+    # Not a hard delete: the note moves to archive/meetings/ (not scanned, kept
+    # for the record), mirroring `work archive` for tasks. The index drops the
+    # meeting + its action rows on the scan below.
+    dest_dir = vault / "archive" / "meetings"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / f"{stem}.md"
+    n = 2
+    while dest.exists():
+        dest = dest_dir / f"{stem}-{n}.md"
+        n += 1
+
+    if src.read_text() != original:
+        print(f"error: {src} changed during the edit; re-run the command", file=sys.stderr)
+        return 1
+    src.replace(dest)
+
+    idx.scan(vault)
+    tail = f" ({n_actions} action line(s) went with it)" if n_actions else ""
+    print(f"archived meetings/{stem}.md -> {dest.relative_to(vault)}{tail}")
+    return 0
+
+
 def _dashboard_available() -> bool:
     """True when the ``dashboard`` extra (FastAPI + uvicorn) is importable."""
     import importlib.util
@@ -576,6 +609,9 @@ def build_parser() -> argparse.ArgumentParser:
     mn.add_argument("--area", metavar="NAME", help="the meeting's area (ADR 0001); blank ⇒ default area")
     mn.add_argument("--body", metavar="-", help="read the whole note body from stdin ('-')")
     mn.set_defaults(func=cmd_meeting_new)
+    mr = msub.add_parser("rm", help="remove a meeting note (moves the file to archive/meetings/)")
+    mr.add_argument("slug", help="the note's dated stem, e.g. 2026-09-01-standup")
+    mr.set_defaults(func=cmd_meeting_rm)
 
     sp = sub.add_parser("dashboard", help="serve the local web dashboard (needs workctl[dashboard])")
     sp.add_argument("--port", type=int, help="force a port (default: first free from 8787)")

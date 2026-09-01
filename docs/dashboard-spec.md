@@ -178,12 +178,22 @@ meeting's area prefix.
 (body on stdin), then `work scan`.
 
 **Draft safety**: while the editor is open its contents are mirrored to
-`localStorage` every few seconds and offered for recovery on reopen; cleared on
-a successful save.
+`localStorage` ~0.4s after each edit, and flushed synchronously when the drawer
+closes or the tab unloads — so clicking the backdrop by accident costs nothing.
+A "draft saved locally" hint confirms it. On reopen a meaningful draft (title,
+body beyond the seed, or an attendee) is offered for recovery. Cleared on a
+successful save.
 
 **Existing meetings** are **read-only** in the dashboard — a rendered view of
 the note plus its extracted actions with current status. Editing a past note is
 done in your editor; the dashboard has no meeting-rewrite path (§9).
+
+The one write on a past note is **deletion**: a 🗑 on each row in the meetings
+list `DELETE /api/meeting/{slug}` → `work meeting rm <slug>`, which **moves** the
+file to `archive/meetings/` (not scanned, kept for the record — same idea as
+`work archive` for tasks) and rescans, so the note and any un-promoted action
+lines leave the index. A browser `confirm()` guards the click. Not a hard delete:
+the markdown is still on disk under `archive/`.
 
 ### 6.4 "Since last visit" strip
 

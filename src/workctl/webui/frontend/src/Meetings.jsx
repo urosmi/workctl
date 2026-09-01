@@ -1,17 +1,41 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { api } from "./api.js";
-import { navigate } from "./App.jsx";
+import { api, ApiConflict } from "./api.js";
+import { navigate, useToast } from "./App.jsx";
 
-// Existing meetings are read-only in the dashboard (dashboard-spec.md §6.3, §9).
-// Editing a past note is done in your editor; there is no rewrite path here.
+// Existing meetings are read-only in the dashboard (dashboard-spec.md §6.3, §9)
+// except for deletion: the trash icon moves the note to archive/meetings/.
 
 export function Meetings() {
+  const toast = useToast();
   const [meetings, setMeetings] = useState(null);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(null); // slug mid-delete
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api.meetings().then((r) => setMeetings(r.meetings)).catch((e) => setError(e.message));
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const remove = async (m) => {
+    if (busy) return;
+    if (!window.confirm(`Delete "${m.title}"?\n\nThe note moves to archive/meetings/ — it leaves the board and any un-promoted action lines stop being tracked.`))
+      return;
+    setBusy(m.slug);
+    try {
+      const r = await api.deleteMeeting(m.slug);
+      setMeetings(r.meetings);
+      toast(`deleted ${m.slug}`, "info");
+    } catch (e) {
+      if (e instanceof ApiConflict) toast(e.message, "warn");
+      else toast(e.message, "error");
+      load();
+    } finally {
+      setBusy(null);
+    }
+  };
 
   if (error) return <div className="pad error">{error}</div>;
   if (!meetings) return <div className="pad">loading…</div>;
@@ -41,6 +65,15 @@ export function Meetings() {
                       ))}
                     </span>
                   )}
+                  <button
+                    className="icon-btn meeting-del"
+                    title="Delete note (moves it to archive/meetings/)"
+                    aria-label={`Delete ${m.title}`}
+                    disabled={busy === m.slug}
+                    onClick={() => remove(m)}
+                  >
+                    🗑
+                  </button>
                 </li>
               ))}
             </ul>

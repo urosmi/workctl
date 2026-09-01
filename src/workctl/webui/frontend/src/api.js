@@ -43,6 +43,7 @@ export const api = {
   meetings: () => request("GET", "/api/meetings"),
   meeting: (slug) => request("GET", `/api/meeting/${encodeURIComponent(slug)}`),
   createMeeting: (payload) => request("POST", "/api/meeting", payload),
+  deleteMeeting: (slug) => request("DELETE", `/api/meeting/${encodeURIComponent(slug)}`),
   since: () => request("GET", "/api/since"),
   ackSince: () => request("POST", "/api/since/ack"),
 };

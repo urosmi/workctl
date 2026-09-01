@@ -23,6 +23,9 @@ ADRs 0001–0002). The web layer ships separately.
   area's prefix. New nullable `meetings.area` index column.
 - `work meeting new` gains `--area <name>` and `--body -` (read the whole note
   body from stdin).
+- `work meeting rm <slug>` — move a meeting note to `archive/meetings/` (not
+  scanned, kept for the record, à la `work archive`) and rescan, so the note and
+  its un-promoted action lines leave the index. Not a hard delete.
 - `work move <ID> <area>` now relocates meeting-sourced actions: it finds the
   line by ID in the meeting note, moves it into the area's task file, and leaves
   a stub in the note.
@@ -40,11 +43,13 @@ dependencies.
   it — no daemon, no watcher.
 - **Overview** (`GET /api/overview`) — every registered area including zero-task
   ones, with the four state counts, an overdue count, and a stale count.
-  **Refresh** / page load run `POST /api/scan` (a full `work scan`).
+  **Refresh** / page load run `POST /api/scan` (a full `work scan`). The tile
+  grid is centred and capped at four columns.
 - **Area kanban** (`GET /api/area/{name}`) — four ID-sorted columns; cards carry
   due (red when overdue), person chips, tags, a `stale Nd` badge, and a `from:`
   badge for un-promoted meeting actions (shown in Todo). A repo area with a
-  missing directory renders read-only.
+  missing directory renders read-only. A "← Overview" link returns to the tile
+  grid.
 - **Drag** (`POST /api/task/{id}/status`) and **inline edit** of title / due /
   people / tags (`PATCH /api/task/{id}`) go through `work set`. A concurrent
   external edit makes `work` exit non-zero → the API returns 409 and the board
@@ -59,10 +64,14 @@ dependencies.
   `GET`/`POST /api/people`, `POST /api/person` → `work person add`) — title →
   slug (with `-2`/`-3` on collision), date, area dropdown, a people type-ahead
   over name + aliases with inline person creation, and a markdown body. Drafts
-  mirror to `localStorage` and are offered on reopen.
+  mirror to `localStorage` ~0.4s after each edit and are flushed synchronously on
+  close / tab-unload (a "draft saved locally" hint confirms it); a meaningful
+  draft is offered for recovery on reopen and cleared on a successful save.
 - **Read-only meetings view** (`GET /api/meetings`, `GET /api/meeting/{slug}`) —
   existing notes grouped by area, each with its extracted actions and their
-  current status. No rewrite path (spec §9).
+  current status. No rewrite path (spec §9); a 🗑 per row
+  (`DELETE /api/meeting/{slug}` → `work meeting rm`, `confirm()`-guarded) moves
+  the note to `archive/meetings/` and refreshes the list.
 - **"Since last visit" strip** (`GET /api/since`, `POST /api/since/ack`) — task
   changes replayed from `events` since the dashboard's own cursor at
   `.state/dashboard-seen.json`, fully independent of `work diff` / `work ack`.
