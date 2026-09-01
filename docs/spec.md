@@ -20,8 +20,13 @@ Status: draft, pre-implementation.
 
 ## 2. Non-goals (for v0)
 
-- A writable kanban UI. The board is generated and read-only.
-- Real-time sync, daemons, or file watchers. Scanning is explicit.
+- A writable kanban UI **in the core**. The generated board (`BOARD.md`) is
+  read-only. The optional `workctl[dashboard]` extra is a writable layer on top
+  and the stated exception — see `docs/dashboard-spec.md` and
+  `docs/adr/0002-writable-board-via-the-dashboard.md`. It never becomes
+  load-bearing: every write still goes through the `work` CLI.
+- Real-time sync, daemons, or file watchers. Scanning is explicit. (The
+  dashboard is a foreground process with no watcher; same rule.)
 - Multi-user or team features. Single operator, single machine.
 - Two-way sync with Jira, Linear, GitHub Issues, or a calendar.
 - Anything that requires a network.
@@ -259,13 +264,18 @@ Sarah wants webhook retry changed before their launch.
 ```
 
 - The `## Actions` section uses the **same line grammar**. No new parser.
-- Actions default to `Todo` status and to `default_area`, unless `area:` says
-  otherwise. Only the ID prefix follows from the area; the line stays put.
+- A meeting has a single optional `area:` frontmatter key (absent ⇒ `general`);
+  it groups the meeting and sets the default ID prefix for its bare action
+  lines. See `docs/adr/0001-meetings-belong-to-an-area.md`.
+- Actions default to `Todo` status and to the meeting's `area:` (else
+  `default_area`), unless a per-line `area:` says otherwise. Only the ID prefix
+  follows from the area; the line stays put.
 - Tasks remain in the meeting note. The note stays a complete record and there
   is still exactly one writer per line.
 - To surface one to a repo-local session, `work move API-51 api-gateway`
   relocates the line and leaves a stub referencing the origin. Deliberate,
-  never automatic.
+  never automatic. (`work move` must locate a meeting action by ID in its
+  `source_file`, not the destination area file — ADR 0001.)
 - `people:` frontmatter is the only manual link. Interaction history is derived
   from it and never hand-maintained.
 
@@ -338,7 +348,7 @@ events(ts, task_id, field, old, new, source_file)
 people(id PK, name, org, role, relationship, email, notes_path)
 aliases(alias, person_id, weight)
 
-meetings(path PK, date, title)
+meetings(path PK, date, title, area)   -- area nullable; ADR 0001
 meeting_people(path, person_id)
 ```
 
@@ -400,6 +410,7 @@ transition event. "In Doing for 12 days", "blocked on Sarah since the 3rd."
 | `work scan [--area X] [--dry-run]` | Reindex; the workhorse |
 | `work rebuild` | Drop and reconstruct the index from files |
 | `work new [area] "title" [--due] [--person] [--tag]` | Append a task, mint ID |
+| `work set <ID> [--status] [--title] [--due\|--clear-due] [--add-person\|--rm-person] [--add-tag\|--rm-tag]` | In-place edit of a task line; re-emits in canonical field order (ADR 0002) |
 | `work move <ID> <area>` | Relocate a line, leave a stub |
 | `work board` | Regenerate `BOARD.md` |
 | `work status` | Terminal summary across areas |
@@ -473,6 +484,16 @@ fabricated example vault, packaging metadata, README with captured output.
 Do not start M3 until M0–M1 are usable from a plain terminal. If it only works
 inside an agent session, the abstraction is wrong.
 
+**M5 — the dashboard.** ⏳ Designed, not built. An optional
+`workctl[dashboard]` extra: a `127.0.0.1` web app with a status overview, a
+drag-to-move kanban that writes back through `work set`, and a meeting-notes
+editor. Full spec: `docs/dashboard-spec.md`. Decisions:
+`docs/adr/0001-meetings-belong-to-an-area.md`,
+`docs/adr/0002-writable-board-via-the-dashboard.md`. Ships in two PRs — the CLI
+changes (`work set`, meeting `area:`, `work meeting new --area/--body`, the
+`work move` meeting-source fix) first and usable from a plain terminal, then the
+web layer.
+
 ---
 
 ## 17. Open questions
@@ -498,7 +519,12 @@ where the thinking landed after building M0–M3.
 3. **Multi-machine.** Still out of scope. Single machine assumed throughout;
    syncing the vault makes `counters.toml` a contended write and needs its own
    design. Not v1.
-4. **Board writability.** Read-only, unchanged. Making `BOARD.md` writable
-   reintroduces the two-writer problem and needs a real design. Deferred.
+4. **Board writability.** *Resolved (2026-08-31) —
+   `docs/adr/0002-writable-board-via-the-dashboard.md`.* `BOARD.md` itself stays
+   read-only and generated. Writability is provided by the optional
+   `workctl[dashboard]` extra, a foreground local process whose every write goes
+   through the sha-guarded `work` CLI; the two-writer problem is handled by
+   "one writer loses cleanly on the sha re-check", not by locking. Full design
+   in `docs/dashboard-spec.md`.
 5. **Source `TODO(work):` comments.** Optionally surface as untracked candidates
    in `work lint`. Still v1+.

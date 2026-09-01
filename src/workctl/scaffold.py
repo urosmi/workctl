@@ -55,6 +55,8 @@ def meeting_new(
     on: str | None = None,
     people: list[str] | None = None,
     tags: list[str] | None = None,
+    area: str | None = None,
+    body: str | None = None,
 ) -> Path:
     when = on or date.today().isoformat()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", when):
@@ -62,6 +64,8 @@ def meeting_new(
     stem = slug if _DATED.match(slug) else f"{when}-{slug}"
     if not re.match(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$", stem):
         raise ConfigError(f"meeting slug {slug!r} must be a lowercase slug")
+    if area is not None and not _SLUG.match(area):
+        raise ConfigError(f"--area {area!r} must be a lowercase slug")
 
     path = vault / "meetings" / f"{stem}.md"
     if path.is_file():
@@ -73,5 +77,13 @@ def meeting_new(
         f"people: {_yaml_list([p.lower() for p in (people or [])])}",
         f"tags: {_yaml_list(tags or [])}",
     ]
-    path.write_text("---\n" + "\n".join(fm) + "\n---\n\n\n## Actions\n")
+    if area is not None:
+        fm.append(f"area: {area}")
+    # Without --body: the seeded scaffold. With --body: the caller (the dashboard
+    # editor) supplies the whole note body, ``## Actions`` section included.
+    if body is None:
+        rest = "\n\n\n## Actions\n"
+    else:
+        rest = "\n\n" + (body if body.endswith("\n") else body + "\n")
+    path.write_text("---\n" + "\n".join(fm) + "\n---" + rest)
     return path

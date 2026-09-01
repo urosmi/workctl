@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS aliases (
 CREATE TABLE IF NOT EXISTS meetings (
     path  TEXT PRIMARY KEY,
     date  TEXT,
-    title TEXT
+    title TEXT,
+    area  TEXT              -- nullable; the meeting's area (ADR 0001). Absent area: → default_area.
 );
 
 CREATE TABLE IF NOT EXISTS meeting_people (

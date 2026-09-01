@@ -70,3 +70,65 @@ def test_removing_an_action_tombstones_it(vault):
     report = index.scan(vault)
     assert "API-1" in report.tombstoned
     assert _task(vault, "API-1")["deleted_at"] is not None
+
+
+# --- issue 03: meeting `area:` frontmatter (ADR 0001) --------------------------
+
+
+def _meeting_row(vault, path):
+    conn = index.connect(vault)
+    try:
+        r = conn.execute("SELECT * FROM meetings WHERE path=?", (path,)).fetchone()
+        return dict(r) if r else None
+    finally:
+        conn.close()
+
+
+def test_parse_meeting_reads_the_area_key():
+    m = parse_meeting("---\ndate: 2026-08-29\narea: api-gateway\n---\n\n## Actions\n- x\n", "meetings/x.md")
+    assert m.area == "api-gateway"
+
+
+def test_absent_area_indexes_as_default_area(vault):
+    index.scan(vault)
+    assert _meeting_row(vault, "meetings/2026-08-29-acme-sync.md")["area"] == "general"
+
+
+def test_meeting_area_column_survives_rebuild(vault):
+    mpath = vault / "meetings" / "2026-08-29-acme-sync.md"
+    mpath.write_text(mpath.read_text().replace("tags: [acme]\n", "tags: [acme]\narea: api-gateway\n"))
+    index.scan(vault)
+    assert _meeting_row(vault, "meetings/2026-08-29-acme-sync.md")["area"] == "api-gateway"
+    index.rebuild(vault)
+    assert _meeting_row(vault, "meetings/2026-08-29-acme-sync.md")["area"] == "api-gateway"
+
+
+def test_bare_action_lines_take_the_meeting_area_prefix(vault):
+    mpath = vault / "meetings" / "2026-08-29-acme-sync.md"
+    mpath.write_text(
+        "---\ndate: 2026-08-29\npeople: [sarah-chen]\ntags: []\narea: api-gateway\n---\n\n"
+        "## Actions\n- chase the vendor\n- something else area:hiring\n"
+    )
+    report = index.scan(vault)
+    minted = dict((t, i) for i, t in report.minted)
+    assert minted["chase the vendor"].startswith("API-")  # inherits the meeting area
+    assert minted["something else"].startswith("HIR-")  # per-line override still wins
+
+
+def test_unregistered_meeting_area_is_a_warning_kept_verbatim(vault):
+    mpath = vault / "meetings" / "2026-08-29-acme-sync.md"
+    mpath.write_text(
+        "---\ndate: 2026-08-29\npeople: [sarah-chen]\ntags: []\narea: marketing\n---\n\n"
+        "## Actions\n- chase the vendor\n"
+    )
+    report = index.scan(vault)
+    assert "unknown-meeting-area" in [i.code for _, i in report.issues]
+    assert not any(i.severity == "error" for _, i in report.issues)  # warning, never an error
+    assert _meeting_row(vault, "meetings/2026-08-29-acme-sync.md")["area"] == "marketing"  # verbatim
+    minted = dict((t, i) for i, t in report.minted)
+    assert minted["chase the vendor"].startswith("GEN-")  # falls back to the default prefix
+
+
+def test_existing_meeting_without_area_still_scans_clean(vault):
+    report = index.scan(vault)
+    assert not any(i.severity == "error" for _, i in report.issues)

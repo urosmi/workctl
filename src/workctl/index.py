@@ -51,7 +51,19 @@ def connect(vault: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Additive column adds for an index built by an older workctl.
+
+    The index is disposable (spec §3), so this only spares an existing vault a
+    ``work rebuild``; it never carries data.
+    """
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(meetings)")}
+    if "area" not in cols:
+        conn.execute("ALTER TABLE meetings ADD COLUMN area TEXT")
 
 
 @dataclass
@@ -331,19 +343,35 @@ def _scan_meeting_file(conn, vault, vc, path: Path, counters, resolver, report, 
                 (rel, ParseIssue("unknown-meeting-person", 1, f"people: {slug!r} has no person file", "warning"))
             )
 
-    def prefix_of(action) -> str:
-        name = action.area or vc.default_area
-        if name not in vc.areas:
+    # The meeting's own area (ADR 0001): absent ⇒ default_area; an unregistered
+    # value is kept verbatim and warned on, never a hard error.
+    meeting_area = meeting.area if meeting.area is not None else vc.default_area
+    if meeting.area is not None and meeting.area not in vc.areas:
+        report.issues.append(
+            (rel, ParseIssue("unknown-meeting-area", 1, f"area: {meeting.area!r} is not a registered area", "warning"))
+        )
+
+    # Area name per action: an explicit per-line ``area:`` wins, else the meeting's
+    # area, else the default; an unknown name falls back to default with a warning.
+    inherited = meeting_area if meeting_area in vc.areas else vc.default_area
+    resolved_area: dict[int, str] = {}
+    for a in meeting.actions:
+        if not a.area:
+            resolved_area[a.line_no] = inherited
+        elif a.area in vc.areas:
+            resolved_area[a.line_no] = a.area
+        else:
             report.issues.append((
                 rel,
-                ParseIssue("unknown-area", action.line_no, f"area:{name} not registered; using default", "warning"),
+                ParseIssue("unknown-area", a.line_no, f"area:{a.area} not registered; using default", "warning"),
             ))
-            name = vc.default_area
-        return vc.areas[name].prefix
+            resolved_area[a.line_no] = vc.default_area
+
+    def prefix_of(action) -> str:
+        return vc.areas[resolved_area[action.line_no]].prefix
 
     def area_of(action) -> Area:
-        name = action.area if action.area in vc.areas else vc.default_area
-        return vc.areas[name]
+        return vc.areas[resolved_area[action.line_no]]
 
     collisions = resolve_collisions(meeting.actions, _known_ids_any(conn))
     for c in collisions:
@@ -392,9 +420,9 @@ def _scan_meeting_file(conn, vault, vc, path: Path, counters, resolver, report, 
 
     if not dry_run:
         conn.execute(
-            "INSERT INTO meetings(path, date, title) VALUES(?,?,?) "
-            "ON CONFLICT(path) DO UPDATE SET date=excluded.date, title=excluded.title",
-            (rel, meeting.date, meeting.title),
+            "INSERT INTO meetings(path, date, title, area) VALUES(?,?,?,?) "
+            "ON CONFLICT(path) DO UPDATE SET date=excluded.date, title=excluded.title, area=excluded.area",
+            (rel, meeting.date, meeting.title, meeting_area),
         )
         conn.execute("DELETE FROM meeting_people WHERE path=?", (rel,))
         conn.executemany(
