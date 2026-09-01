@@ -7,6 +7,8 @@
   --accent: #3b5bdb;
   --overdue: #d64545;
   --stale: #b8860b;
+  --repo: #2f7d4f;
+  --repo-bg: #e4f0e8;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -55,9 +57,23 @@ button.link {
   border-radius: 8px; padding: 12px; cursor: pointer; font: inherit; color: inherit;
 }
 .area-card:hover { border-color: var(--accent); }
-.area-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.area-name { font-weight: 600; }
+/* repo-backed areas get a green rail so they stand out at a glance in the grid */
+.area-card.is-repo { border-left: 3px solid var(--repo); }
+.area-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.area-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.area-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .prefix { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+
+.kind-badge {
+  flex: none; font-size: 10px; font-weight: 600; letter-spacing: 0.03em;
+  text-transform: uppercase; padding: 1px 5px; border-radius: 4px;
+  font-family: ui-monospace, monospace;
+}
+.kind-repo { background: var(--repo-bg); color: var(--repo); }
+.kind-area { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+
+.area-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.area-head h1 { margin: 0; }
 .counts { display: flex; gap: 10px; margin-bottom: 8px; }
 .count { display: flex; flex-direction: column; align-items: center; }
 .count-n { font-size: 16px; font-weight: 600; }

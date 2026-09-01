@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api, ApiConflict } from "./api.js";
-import { navigate, useToast } from "./App.jsx";
+import { KindBadge, navigate, useToast } from "./App.jsx";
 
 const COLUMNS = ["Todo", "Doing", "Blocked", "Done"];
 
@@ -89,6 +89,11 @@ export function Area({ name }) {
   return (
     <div className="pad area-view">
       {backBtn}
+      <div className="area-head">
+        <h1>{area.area}</h1>
+        <KindBadge type={area.type} />
+        <span className="prefix">{area.prefix}</span>
+      </div>
       {readOnly && (
         <div className="banner">
           This area&apos;s repo directory is missing — read-only. Restore the repo, then Refresh.

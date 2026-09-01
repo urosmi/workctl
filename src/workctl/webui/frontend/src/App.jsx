@@ -27,6 +27,26 @@ function useRoute() {
 const ToastCtx = createContext(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+// --- shared bits -----------------------------------------------------------
+
+// Marks whether an area is backed by a git repo (tasks in `<repo>/.work/tasks.md`)
+// or is a standalone vault area (tasks in `areas/<name>/tasks.md`).
+export function KindBadge({ type }) {
+  const repo = type === "repo";
+  return (
+    <span
+      className={`kind-badge kind-${repo ? "repo" : "area"}`}
+      title={
+        repo
+          ? "Repo area — tasks live in the repo at <repo>/.work/tasks.md"
+          : "Standalone area — tasks live in the vault"
+      }
+    >
+      {repo ? "⎇ repo" : "area"}
+    </span>
+  );
+}
+
 function ToastHost({ toasts }) {
   return (
     <div className="toast-host">

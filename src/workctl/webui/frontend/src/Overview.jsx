@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
-import { navigate, useToast } from "./App.jsx";
+import { KindBadge, navigate, useToast } from "./App.jsx";
 
 const STATES = ["Todo", "Doing", "Blocked", "Done"];
 
@@ -53,9 +53,16 @@ export function Overview() {
 
       <div className="card-grid">
         {data.areas.map((a) => (
-          <button key={a.name} className="area-card" onClick={() => navigate(`/area/${encodeURIComponent(a.name)}`)}>
+          <button
+            key={a.name}
+            className={`area-card${a.type === "repo" ? " is-repo" : ""}`}
+            onClick={() => navigate(`/area/${encodeURIComponent(a.name)}`)}
+          >
             <div className="area-card-head">
-              <span className="area-name">{a.name}</span>
+              <span className="area-title">
+                <span className="area-name">{a.name}</span>
+                <KindBadge type={a.type} />
+              </span>
               <span className="prefix">{a.prefix}</span>
             </div>
             {a.repo_missing && <div className="banner-sm">repo directory missing</div>}
